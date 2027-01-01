@@ -123,6 +123,10 @@ abstract final class AppText {
   static final label = _style(15, 20, FontWeight.w600);
   static final caption = _style(13, 18, FontWeight.w400);
 
+  /// Teks panel admin.
+  static final table = _style(14, 20, FontWeight.w400);
+  static final tableStrong = _style(14, 20, FontWeight.w600);
+
   static TextStyle _style(double size, double line, FontWeight weight) =>
       GoogleFonts.figtree(
         fontSize: size,

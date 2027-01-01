@@ -1,0 +1,210 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'data/panel_accounts.dart';
+
+/// Bagian panel yang aksesnya diatur per peran.
+enum PanelArea {
+  booking,
+  money,
+  studios,
+  users,
+  places,
+  content,
+  rules,
+  schedule,
+  checkIn,
+  tools,
+  studioProfile,
+  income,
+  staff,
+}
+
+enum PanelAccess { none, view, edit }
+
+/// Hak akses dari tabel "Yang bisa dilakukan tiap peran" di design.
+enum PanelRole {
+  admin('Admin utama', team: true),
+  finance(
+    'Keuangan',
+    team: true,
+    edit: {PanelArea.money},
+    view: {PanelArea.booking, PanelArea.studios},
+  ),
+  support(
+    'Layanan pengguna',
+    team: true,
+    edit: {PanelArea.booking, PanelArea.users},
+    view: {PanelArea.money, PanelArea.studios, PanelArea.content},
+  ),
+  partner(
+    'Mitra & konten',
+    team: true,
+    edit: {PanelArea.studios, PanelArea.places, PanelArea.content},
+    view: {PanelArea.booking},
+  ),
+  owner('Pemilik'),
+  manager(
+    'Pengelola',
+    edit: {
+      PanelArea.booking,
+      PanelArea.schedule,
+      PanelArea.checkIn,
+      PanelArea.tools,
+      PanelArea.studioProfile,
+    },
+    view: {PanelArea.income},
+  ),
+  reception(
+    'Resepsionis',
+    edit: {PanelArea.schedule, PanelArea.checkIn},
+    view: {PanelArea.booking},
+  ),
+  operator('Operator', edit: {PanelArea.tools}, view: {PanelArea.schedule});
+
+  const PanelRole(
+    this.label, {
+    this.team = false,
+    this.edit = const {},
+    this.view = const {},
+  });
+
+  final String label;
+
+  /// Panel tim Senada, selain itu panel pemilik studio.
+  final bool team;
+  final Set<PanelArea> edit;
+  final Set<PanelArea> view;
+
+  PanelAccess access(PanelArea? area) {
+    if (area == null || this == admin || this == owner || edit.contains(area)) {
+      return PanelAccess.edit;
+    }
+    return view.contains(area) ? PanelAccess.view : PanelAccess.none;
+  }
+}
+
+class PanelAccount {
+  const PanelAccount(this.name, this.email, this.role);
+
+  final String name;
+  final String email;
+  final PanelRole role;
+}
+
+class PanelInvite {
+  const PanelInvite(this.account, {required this.from, required this.place});
+
+  final PanelAccount account;
+  final String from;
+
+  /// Tempat bergabung, mis. `Tim Senada` atau nama studio.
+  final String place;
+}
+
+enum SignInResult { ok, wrong, locked, noAccess }
+
+/// Sesi dan data panel.
+/// shortcut: semua data di memori, hilang saat halaman dimuat ulang dan belum
+/// terhubung ke aplikasi mobile. Ganti dengan panggilan ke backend `/api/panel`.
+class AdminState extends ChangeNotifier {
+  AdminState({DateTime Function()? clock})
+    : now = clock ?? (() => DateTime(2026, 12, 27, 13, 40));
+
+  /// Waktu contoh dari design, supaya cocok dengan datanya.
+  final DateTime Function() now;
+
+  static const maxAttempts = 5;
+
+  PanelAccount? _account;
+  final _accounts = {for (final a in panelAccounts) a.email: a};
+  final _passwords = <String, String>{};
+  final _attempts = <String, int>{};
+  final _rememberedEmails = <String>{};
+
+  PanelAccount? get account => _account;
+  PanelAccount? accountOf(String email) => _accounts[_key(email)];
+
+  /// Perangkat yang sudah diingat tidak diminta kode lagi.
+  bool isRemembered(String email) => _rememberedEmails.contains(_key(email));
+  int attemptsLeft(String email) => maxAttempts - (_attempts[_key(email)] ?? 0);
+
+  static String _key(String email) => email.trim().toLowerCase();
+
+  /// Cek email dan kata sandi. Akunnya baru masuk lewat [signIn].
+  SignInResult checkPassword(String email, String password) {
+    final key = _key(email);
+    if (attemptsLeft(key) <= 0) return SignInResult.locked;
+    if (password != (_passwords[key] ?? temporaryPassword)) {
+      _attempts[key] = (_attempts[key] ?? 0) + 1;
+      return attemptsLeft(key) <= 0 ? SignInResult.locked : SignInResult.wrong;
+    }
+    if (renterEmails.contains(key)) return SignInResult.noAccess;
+    if (!_accounts.containsKey(key)) {
+      _attempts[key] = (_attempts[key] ?? 0) + 1;
+      return SignInResult.wrong;
+    }
+    _attempts.remove(key);
+    return SignInResult.ok;
+  }
+
+  void signIn(PanelAccount account, {bool remember = false}) {
+    _accounts[_key(account.email)] = account;
+    if (remember) _rememberedEmails.add(_key(account.email));
+    _account = account;
+    notifyListeners();
+  }
+
+  void signOut() {
+    _account = null;
+    notifyListeners();
+  }
+
+  /// Kata sandi baru juga membuka akun yang terkunci.
+  void setPassword(String email, String password) {
+    _passwords[_key(email)] = password;
+    _attempts.remove(_key(email));
+  }
+
+  PanelAccess access(PanelArea? area) =>
+      _account?.role.access(area) ?? PanelAccess.none;
+
+  /// Mengubah data lalu memperbarui semua halaman yang memakainya.
+  void change(VoidCallback update) {
+    update();
+    notifyListeners();
+  }
+}
+
+class AdminScope extends InheritedNotifier<AdminState> {
+  const AdminScope({super.key, required super.notifier, required super.child});
+}
+
+extension AdminContext on BuildContext {
+  AdminState get admin =>
+      dependOnInheritedWidgetOfExactType<AdminScope>()!.notifier!;
+
+  /// `null` kalau perannya cuma boleh melihat, jadi tombolnya nonaktif.
+  VoidCallback? ifCanEdit(PanelArea area, VoidCallback action) =>
+      admin.access(area) == PanelAccess.edit ? action : null;
+}
+
+/// Syarat kata sandi baru, `null` kalau sudah benar.
+String? passwordProblem(String password, String repeated) {
+  if (password.length < 10 ||
+      !password.contains(RegExp('[A-Za-z]')) ||
+      !password.contains(RegExp('[0-9]'))) {
+    return 'Minimal 10 karakter, pakai huruf dan angka.';
+  }
+  return password == repeated ? null : 'Kata sandinya belum sama.';
+}
+
+final _email = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+bool isEmail(String text) => _email.hasMatch(text.trim());
+
+/// `Ayu Lestari` jadi `AL`
+String initialsOf(String name) => name
+    .split(' ')
+    .where((word) => word.isNotEmpty)
+    .take(2)
+    .map((word) => word[0].toUpperCase())
+    .join();
