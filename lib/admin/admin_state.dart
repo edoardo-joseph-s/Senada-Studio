@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/dates.dart';
 import '../models/order.dart';
 import '../models/studio.dart';
 import 'data/panel_accounts.dart';
@@ -7,6 +8,7 @@ import 'data/panel_bookings.dart';
 import 'data/panel_content.dart';
 import 'data/panel_log.dart';
 import 'data/panel_partners.dart';
+import 'data/panel_support.dart';
 
 /// Bagian panel yang aksesnya diatur per peran.
 enum PanelArea {
@@ -97,6 +99,23 @@ class PanelAccount {
   final PanelRole role;
 }
 
+/// Orang yang punya akses atau undangan ke panel.
+class PanelMember {
+  PanelMember(
+    this.account, {
+    this.twoStep = true,
+    this.lastSignIn = '—',
+    this.invited = false,
+  });
+
+  PanelAccount account;
+  bool twoStep;
+  String lastSignIn;
+
+  /// Belum menerima undangannya.
+  bool invited;
+}
+
 class PanelInvite {
   const PanelInvite(this.account, {required this.from, required this.place});
 
@@ -157,8 +176,88 @@ class AdminState extends ChangeNotifier {
     _accounts[_key(account.email)] = account;
     if (remember) _rememberedEmails.add(_key(account.email));
     _account = account;
+    for (final m in members.where((m) => m.account.email == account.email)) {
+      m
+        ..account = account
+        ..invited = false
+        ..twoStep = true
+        ..lastSignIn = 'Hari ini, ${now().timeLabel}';
+    }
     notifyListeners();
   }
+
+  late final members = [
+    for (final account in panelAccounts)
+      PanelMember(
+        account,
+        twoStep: account.role != PanelRole.partner,
+        lastSignIn: switch (account.role) {
+          PanelRole.admin => 'Hari ini, 08:52',
+          PanelRole.finance => 'Hari ini, 09:10',
+          PanelRole.support => 'Hari ini, 12:03',
+          _ => '26 Des, 17:40',
+        },
+      ),
+    PanelMember(teamInvite.account, invited: true),
+  ];
+
+  bool isMember(String email) =>
+      members.any((m) => m.account.email == _key(email));
+
+  /// Undangan untuk [email], atau undangan contoh kalau emailnya kosong.
+  PanelInvite? inviteFor(String email) {
+    final key = _key(email);
+    if (key == studioInvite.account.email) return studioInvite;
+    final account = members
+        .where((m) => m.invited && (key.isEmpty || m.account.email == key))
+        .firstOrNull
+        ?.account;
+    if (account == null) return null;
+    final sample = account.role.team ? teamInvite : studioInvite;
+    return PanelInvite(account, from: sample.from, place: sample.place);
+  }
+
+  void invite(String email, PanelRole role) =>
+      act('Mengundang ${_key(email)}', _membersPage(role), () {
+        final key = _key(email);
+        members.add(
+          PanelMember(
+            PanelAccount(key.split('@').first, key, role),
+            invited: true,
+          ),
+        );
+      });
+
+  void changeRole(PanelMember member, PanelRole role) {
+    final old = member.account;
+    act(
+      'Mengganti peran ${old.name} jadi ${role.label}',
+      _membersPage(role),
+      () {
+        member.account = PanelAccount(old.name, old.email, role);
+        if (!member.invited) _accounts[old.email] = member.account;
+      },
+    );
+  }
+
+  /// Akunnya ikut dihapus supaya tidak bisa masuk lagi.
+  void removeMember(PanelMember member) {
+    final account = member.account;
+    act(
+      member.invited
+          ? 'Membatalkan undangan ${account.email}'
+          : 'Mencabut akses ${account.name}',
+      _membersPage(account.role),
+      () {
+        members.remove(member);
+        _accounts.remove(account.email);
+        _rememberedEmails.remove(account.email);
+      },
+    );
+  }
+
+  static String _membersPage(PanelRole role) =>
+      role.team ? 'Tim & Akses' : 'Staf';
 
   void signOut() {
     _account = null;
@@ -205,8 +304,17 @@ class AdminState extends ChangeNotifier {
   List<PanelBooking> bookingsOf(PanelUser user) =>
       bookings.where((b) => b.email == user.email).toList();
 
-  /// Potongan Senada dari sewa studio, dalam persen.
-  int commissionPercent = 10;
+  /// Potongan Senada dari sesi yang sudah dipesan, dalam persen. Aturan baru
+  /// di [rules] cuma berlaku untuk booking berikutnya.
+  final commissionPercent = 10;
+  PanelRules rules = PanelRules.sample();
+
+  final tickets = sampleTickets();
+  int get openTickets =>
+      tickets.where((t) => t.status == TicketStatus.open).length;
+
+  /// Perangkat contoh di Akun Saya.
+  bool tabletSignedIn = true;
 
   PanelBooking? booking(String? code) =>
       bookings.where((b) => b.code == code).firstOrNull;
