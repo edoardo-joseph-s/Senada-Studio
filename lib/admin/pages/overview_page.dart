@@ -136,24 +136,43 @@ class _OverviewPageState extends State<OverviewPage> {
               title: 'Perlu ditangani',
               spacing: AppSpace.sm,
               children: [
-                TaskRow(
-                  icon: 'refund',
-                  title: '$waitingRefunds refund menunggu',
-                  text: 'Paling lama 7 hari kerja',
-                  onTap: () => context.goTo('/refund'),
-                ),
-                TaskRow(
-                  icon: 'building',
-                  title: '${admin.waitingApplications} pengajuan studio',
-                  text: 'Periksa sebelum tampil di aplikasi',
-                  onTap: () => context.goTo('/studio?tab=pengajuan'),
-                ),
-                TaskRow(
-                  icon: 'star_outline',
-                  title: '${admin.reportedReviews} ulasan dilaporkan',
-                  text: 'Masih tampil di aplikasi',
-                  onTap: () => context.goTo('/ulasan'),
-                ),
+                for (final (area, icon, title, text, path) in [
+                  (
+                    PanelArea.money,
+                    'refund',
+                    '$waitingRefunds refund menunggu',
+                    'Paling lama 7 hari kerja',
+                    '/refund',
+                  ),
+                  (
+                    PanelArea.studios,
+                    'building',
+                    '${admin.waitingApplications} pengajuan studio',
+                    'Periksa sebelum tampil di aplikasi',
+                    '/studio?tab=pengajuan',
+                  ),
+                  (
+                    PanelArea.studios,
+                    'star_outline',
+                    '${admin.reportedReviews} ulasan dilaporkan',
+                    'Masih tampil di aplikasi',
+                    '/ulasan',
+                  ),
+                  (
+                    PanelArea.users,
+                    'chat',
+                    '${admin.openTickets} pesan belum dibalas',
+                    'Balas sebelum 12 jam',
+                    '/bantuan',
+                  ),
+                ])
+                  if (admin.access(area) != PanelAccess.none)
+                    TaskRow(
+                      icon: icon,
+                      title: title,
+                      text: text,
+                      onTap: () => context.goTo(path),
+                    ),
               ],
             ),
           ],

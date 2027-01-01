@@ -156,8 +156,12 @@ class _AuthPageState extends State<AuthPage> {
         'Punya undangan?',
         small: true,
         onTap: () {
-          final invited = studioInvite.account.email == _email.trim();
-          _invite = invited ? studioInvite : teamInvite;
+          final invite = context.admin.inviteFor(_email);
+          if (invite == null) {
+            context.toast('Nggak ada undangan untuk email ini', icon: 'info');
+            return;
+          }
+          _invite = invite;
           _name = _invite.account.name;
           _go(_Step.invite);
         },

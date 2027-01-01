@@ -6,6 +6,7 @@ import 'data/panel_bookings.dart';
 import 'pages/banners_page.dart';
 import 'pages/bookings_page.dart';
 import 'pages/content_page.dart';
+import 'pages/log_page.dart';
 import 'pages/notifications_page.dart';
 import 'pages/overview_page.dart';
 import 'pages/payments_page.dart';
@@ -13,8 +14,11 @@ import 'pages/payouts_page.dart';
 import 'pages/places_page.dart';
 import 'pages/refunds_page.dart';
 import 'pages/reviews_page.dart';
+import 'pages/rules_page.dart';
 import 'pages/search_page.dart';
 import 'pages/studios_page.dart';
+import 'pages/support_page.dart';
+import 'pages/team_page.dart';
 import 'pages/users_page.dart';
 import 'widgets/panel_parts.dart';
 
@@ -145,6 +149,37 @@ final teamPages = [
     icon: 'location',
     area: PanelArea.places,
   ),
+  PanelPage(
+    'bantuan',
+    'Bantuan',
+    (_, _) => const SupportPage(),
+    icon: 'chat',
+    group: 'Lainnya',
+    area: PanelArea.users,
+    badge: (admin) => admin.openTickets,
+  ),
+  PanelPage(
+    'aturan',
+    'Aturan & Biaya',
+    (_, _) => const RulesPage(),
+    icon: 'settings',
+    area: PanelArea.rules,
+  ),
+  PanelPage(
+    'tim',
+    'Tim & Akses',
+    (_, _) => const TeamPage(),
+    icon: 'people',
+    area: PanelArea.rules,
+  ),
+  PanelPage(
+    'log',
+    'Log Aktivitas',
+    (_, _) => const LogPage(),
+    icon: 'file',
+    area: PanelArea.rules,
+  ),
+  PanelPage('akun', 'Akun saya', (_, _) => const AccountPage()),
 ];
 
 final studioPages = [
