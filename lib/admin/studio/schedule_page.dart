@@ -33,7 +33,7 @@ class _SchedulePageState extends State<SchedulePage> {
     final date = _date ?? admin.now().dateOnly;
     final rooms = admin.studio.rooms;
     if (rooms.isEmpty) {
-      return const PanelScaffold(
+      return PanelScaffold(
         title: 'Jadwal',
         area: PanelArea.schedule,
         children: [
@@ -41,6 +41,15 @@ class _SchedulePageState extends State<SchedulePage> {
             icon: 'calendar',
             title: 'Jadwal masih kosong',
             text: 'Tambah room dulu supaya jam bukanya bisa dipesan.',
+            actions: [
+              PanelButton(
+                'Tambah Room',
+                onPressed: context.ifCanEdit(
+                  PanelArea.studioProfile,
+                  () => context.goTo('/room/baru'),
+                ),
+              ),
+            ],
           ),
         ],
       );
@@ -68,10 +77,7 @@ class _SchedulePageState extends State<SchedulePage> {
               _week ? -7 : -1,
             ),
             Text(
-              _week
-                  ? '${monday.month == sunday.month ? monday.day : monday.dayMonth}'
-                        '–${sunday.dateLabel}'
-                  : date.longLabel,
+              _week ? dateRangeLabel(monday, sunday) : date.longLabel,
               style: AppText.subtitle.copyWith(
                 color: context.colors.textPrimary,
               ),

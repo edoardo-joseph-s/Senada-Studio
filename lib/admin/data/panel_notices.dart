@@ -71,16 +71,4 @@ const studioNotices = <PanelNotice>[
     path: '/alat',
     unread: false,
   ),
-  (
-    title: 'Rekening ditolak tim Senada',
-    text: 'Nama pemilik nggak cocok',
-    path: '/pendapatan',
-    unread: false,
-  ),
-  (
-    title: 'Pencairan gagal dikirim',
-    text: 'Sesi 14–20 Des 2026',
-    path: '/pendapatan',
-    unread: false,
-  ),
 ];

@@ -26,6 +26,27 @@ class DashboardPage extends StatelessWidget {
     final playing = today.where((b) => b.isPlaying).length;
     final next = admin.arrivalsToday.firstOrNull;
     final seesMoney = admin.access(PanelArea.booking) != PanelAccess.none;
+    final service = admin.gearInService.firstOrNull;
+    final review = admin.unanswered.firstOrNull;
+    final tasks = [
+      if (service case (final room, final gear)?
+          when admin.access(PanelArea.tools) != PanelAccess.none)
+        TaskRow(
+          icon: 'tool',
+          title: '${admin.gearInService.length} alat perlu diservis',
+          text: '${gear.name}, ${room.name}',
+          onTap: () =>
+              context.goTo('/alat?room=${Uri.encodeQueryComponent(room.name)}'),
+        ),
+      if (review != null &&
+          admin.access(PanelArea.studioProfile) != PanelAccess.none)
+        TaskRow(
+          icon: 'star_outline',
+          title: '${admin.unanswered.length} ulasan belum dibalas',
+          text: 'Bintang ${review.stars} dari ${review.author}',
+          onTap: () => context.goTo('/ulasan'),
+        ),
+    ];
     final wait = next?.start.difference(now).inMinutes ?? 0;
     return PanelScaffold(
       title: 'Ringkasan',
@@ -158,6 +179,12 @@ class DashboardPage extends StatelessWidget {
               )
             else
               const NextArrivals(),
+            if (tasks.isNotEmpty)
+              PanelCard(
+                title: 'Perlu ditangani',
+                spacing: AppSpace.sm,
+                children: tasks,
+              ),
           ],
         ),
       ],

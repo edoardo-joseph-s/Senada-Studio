@@ -6,6 +6,7 @@ import '../models/studio.dart';
 import 'data/panel_accounts.dart';
 import 'data/panel_bookings.dart';
 import 'data/panel_content.dart';
+import 'data/panel_gear.dart';
 import 'data/panel_log.dart';
 import 'data/panel_partners.dart';
 import 'data/panel_support.dart';
@@ -106,14 +107,27 @@ class PanelMember {
     this.twoStep = true,
     this.lastSignIn = '—',
     this.invited = false,
+    this.owner = '',
   });
 
   PanelAccount account;
+
+  /// Pemilik studio tempatnya bekerja, kosong untuk tim Senada.
+  final String owner;
   bool twoStep;
   String lastSignIn;
 
   /// Belum menerima undangannya.
   bool invited;
+}
+
+/// Pilihan notifikasi di Pengaturan studio.
+class StudioAlert {
+  StudioAlert(this.title, this.via);
+
+  final String title;
+  final String via;
+  bool on = true;
 }
 
 class PanelInvite {
@@ -191,6 +205,7 @@ class AdminState extends ChangeNotifier {
     for (final account in panelAccounts)
       PanelMember(
         account,
+        owner: account.role.team ? '' : 'Bagas Wirawan',
         twoStep: account.role != PanelRole.partner,
         lastSignIn: switch (account.role) {
           PanelRole.admin => 'Hari ini, 08:52',
@@ -225,6 +240,7 @@ class AdminState extends ChangeNotifier {
           PanelMember(
             PanelAccount(key.split('@').first, key, role),
             invited: true,
+            owner: role.team ? '' : studio.manager,
           ),
         );
       });
@@ -319,13 +335,79 @@ class AdminState extends ChangeNotifier {
 
   PanelStudio? _studio;
 
-  /// Studio milik akun yang masuk.
-  /// shortcut: staf selalu masuk ke studio pertama. Simpan studio di akunnya
-  /// saat data staf datang dari backend.
+  /// Studio milik akun yang masuk, atau milik pemilik tempatnya bekerja.
   List<PanelStudio> get ownStudios {
-    final own = studios.where((s) => s.manager == _account?.name).toList();
-    return own.isEmpty ? [studios.first] : own;
+    final owner = members
+        .where((m) => m.account.email == _account?.email)
+        .firstOrNull
+        ?.owner;
+    return studios.where((s) => s.manager == owner).toList();
   }
+
+  /// Orang yang bisa membuka panel [studio].
+  List<PanelMember> get staff =>
+      members.where((m) => m.owner == studio.manager).toList();
+
+  List<PanelReview> get studioReviews =>
+      reviews.where((r) => r.studio == studio.name && !r.hidden).toList();
+  List<PanelReview> get unanswered =>
+      studioReviews.where((r) => r.reply == null).toList();
+
+  /// Alat yang perlu diservis beserta room-nya.
+  List<(PanelRoom, Gear)> get gearInService => [
+    for (final room in studio.rooms)
+      for (final gear in room.gear)
+        if (gear.condition != GearCondition.good) (room, gear),
+  ];
+
+  /// Booking aktif yang belum mulai di [room].
+  List<PanelBooking> upcomingIn(PanelRoom room) => studioBookings
+      .where((b) => b.room == room.name && b.status == OrderStatus.active)
+      .toList();
+
+  /// Pendapatan per minggu, terbaru dulu.
+  List<StudioWeek> get incomeWeeks {
+    final monday = now().dateOnly.addDays(1 - now().weekday);
+    final sessions = <String, (int, int)>{};
+    for (var day = 0; day < 7; day++) {
+      for (final b in studioSessions(monday.addDays(day))) {
+        final type = b.studio.room.replaceAll(' Room', '');
+        final (count, rent) = sessions[type] ?? (0, 0);
+        sessions[type] = (count + 1, rent + b.pricing.rent);
+      }
+    }
+    return [
+      if (sessions.isNotEmpty) StudioWeek(monday, sessions),
+      if (studio == studios.first) ...akustikaWeeks,
+    ];
+  }
+
+  /// Menyimpan isian studio, lalu menampilkannya kalau sudah lengkap.
+  void saveStudio(VoidCallback update) => change(() {
+    update();
+    if (studio.missing.isEmpty) studio.published = true;
+  });
+
+  /// Rekening baru ditahan sampai diperiksa tim Senada.
+  void submitAccount(String label, String holder) => change(() {
+    final account = studio.account;
+    if (account.status == AccountStatus.ok) account.previous = account.label;
+    account
+      ..label = label
+      ..holder = holder
+      ..status = AccountStatus.checking;
+    for (final payout in payouts.where((p) => p.studio == studio.name)) {
+      payout.held = true;
+    }
+  });
+
+  final studioAlerts = [
+    StudioAlert('Ada booking baru', 'Aplikasi dan email'),
+    StudioAlert('Jadwal diubah atau dibatalkan', 'Aplikasi dan email'),
+    StudioAlert('Penyewa telat 10 menit', 'Aplikasi'),
+    StudioAlert('Ada ulasan baru', 'Email'),
+    StudioAlert('Pencairan terkirim', 'Email'),
+  ];
 
   /// Studio yang sedang dibuka di panel studio.
   PanelStudio get studio => _studio ?? ownStudios.first;
@@ -371,19 +453,20 @@ class AdminState extends ChangeNotifier {
   int refundCount(RefundStatus status) =>
       refunds.where((r) => r.status == status).length;
 
-  /// Apakah ruangan masih kosong untuk satu sesi mulai [start].
+  /// Apakah ruangan buka dan masih kosong untuk satu sesi mulai [start].
   bool isFree(
     Studio studio,
     String room,
     DateTime start, {
     PanelBooking? except,
-  }) => !isTaken(
-    studio.slug,
-    room,
-    start,
-    start.add(const Duration(hours: sessionHours)),
-    except: except,
-  );
+  }) {
+    final end = start.add(const Duration(hours: sessionHours));
+    final own = studios.where((s) => s.slug == studio.slug).firstOrNull;
+    return (own == null ||
+            own.isOpen(start, end) &&
+                !own.rooms.any((r) => r.name == room && !r.open)) &&
+        !isTaken(studio.slug, room, start, end, except: except);
+  }
 
   /// Ada booking atau jam yang diblokir di antara [from] dan [to].
   bool isTaken(

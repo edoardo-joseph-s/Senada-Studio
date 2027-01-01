@@ -171,6 +171,56 @@ class Timeline extends StatelessWidget {
   }
 }
 
+/// Grafik batang; batang terakhir yang disorot.
+class BarChart extends StatelessWidget {
+  const BarChart(this.bars, {super.key});
+
+  /// Nama, tulisan nilainya, dan nilainya.
+  final List<(String, String, num)> bars;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final highest = bars.map((bar) => bar.$3).reduce((a, b) => a > b ? a : b);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      spacing: AppSpace.lg,
+      children: [
+        for (final (index, (label, text, value)) in bars.indexed)
+          Expanded(
+            child: MergeSemantics(
+              child: Column(
+                spacing: AppSpace.sm,
+                children: [
+                  for (final part in [text, null, label])
+                    if (part == null)
+                      Container(
+                        height: 180 * value / highest,
+                        decoration: BoxDecoration(
+                          color: index == bars.length - 1
+                              ? colors.accent
+                              : colors.border,
+                          borderRadius: BorderRadius.circular(AppSpace.sm),
+                        ),
+                      )
+                    else
+                      Text(
+                        part,
+                        style: AppText.caption.copyWith(
+                          color: index == bars.length - 1
+                              ? colors.textPrimary
+                              : colors.textSecondary,
+                        ),
+                      ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 /// Angka-angka utama dalam satu kartu.
 class StatCards extends StatelessWidget {
   const StatCards(this.stats, {super.key});

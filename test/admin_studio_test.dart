@@ -135,6 +135,14 @@ void main() {
     '/check-in',
     '/check-in/SND-2712-084',
     '/check-in/SND-3112-130',
+    '/room',
+    '/room/Room 1',
+    '/room/baru',
+    '/alat',
+    '/ulasan',
+    '/pendapatan',
+    '/staf',
+    '/pengaturan',
   ]) {
     testWidgets('studio $path muat di layar lebar dan sempit', (tester) async {
       for (final size in const [Size(1440, 1000), Size(700, 900)]) {
@@ -152,6 +160,15 @@ void main() {
       }
     });
   }
+
+  testWidgets('studio baru diminta melengkapi profilnya', (tester) async {
+    final admin = await pumpPanel(tester, role: PanelRole.owner);
+    admin.openStudio('Akustika Loft');
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Studio & Room'));
+    expect(find.text('Studio belum tampil di aplikasi'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('tabel mingguan muat di layar sempit', (tester) async {
     await pumpPanel(

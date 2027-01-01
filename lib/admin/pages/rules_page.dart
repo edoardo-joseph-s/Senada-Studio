@@ -25,13 +25,11 @@ class _RulesPageState extends State<RulesPage> {
   static String _format(String name, int value) =>
       PanelRules.isPercent(name) ? '$value%' : rupiah(value);
 
-  static int _max(String name) => PanelRules.isPercent(name) ? 100 : 100000;
-
   /// Kolom yang kosong disimpan sebagai -1.
   static String? _error(String name, int value) => value < 0
       ? 'Wajib diisi.'
-      : value > _max(name)
-      ? 'Paling banyak ${_format(name, _max(name))}.'
+      : value > PanelRules.max(name)
+      ? 'Paling banyak ${_format(name, PanelRules.max(name))}.'
       : null;
 
   List<(String, String)> _changes() {
@@ -104,10 +102,7 @@ class _RulesPageState extends State<RulesPage> {
       onSelected: (value) => setState(() => _draft.choices[name] = value),
     );
     const rent = 300000;
-    int percent(String name) => rent * numbers[name]!.clamp(0, 100) ~/ 100;
-    final fees = [PanelRules.serviceFee, PanelRules.appFee];
-    final tax = percent(PanelRules.tax);
-    final commission = percent(PanelRules.commission);
+    final price = _draft.priceOf(rent);
     final counted = PanelRules.counted[_draft.choices[PanelRules.schedule]]!;
     return PanelScaffold(
       title: 'Aturan & Biaya',
@@ -192,29 +187,20 @@ class _RulesPageState extends State<RulesPage> {
                     PanelText(rupiah(rent)),
                   ],
                 ),
-                for (final fee in fees)
-                  InfoRow(fee, rupiah(numbers[fee]!.clamp(0, 100000))),
+                for (final fee in PanelRules.fees)
+                  InfoRow(fee, rupiah(_draft.safe(fee))),
                 InfoRow(
-                  'PPN (${numbers[PanelRules.tax]!.clamp(0, 100)}%)',
-                  rupiah(tax),
+                  'PPN (${_draft.safe(PanelRules.tax)}%)',
+                  rupiah(price.tax),
                 ),
                 const Divider(),
-                InfoRow(
-                  'Total dibayar',
-                  rupiah(
-                    fees.fold(
-                      rent + tax,
-                      (sum, fee) => sum + numbers[fee]!.clamp(0, 100000),
-                    ),
-                  ),
-                  strong: true,
-                ),
+                InfoRow('Total dibayar', rupiah(price.total), strong: true),
                 const Divider(),
                 InfoRow(
-                  'Komisi (${numbers[PanelRules.commission]!.clamp(0, 100)}%)',
-                  '−${rupiah(commission)}',
+                  'Komisi (${_draft.safe(PanelRules.commission)}%)',
+                  '−${rupiah(price.commission)}',
                 ),
-                InfoRow('Diterima studio', rupiah(rent - commission)),
+                InfoRow('Diterima studio', rupiah(rent - price.commission)),
               ],
             ),
           ],

@@ -21,8 +21,13 @@ import 'pages/team_page.dart';
 import 'pages/users_page.dart';
 import 'studio/check_in_page.dart';
 import 'studio/dashboard_page.dart';
+import 'studio/gear_page.dart';
+import 'studio/income_page.dart';
+import 'studio/rooms_page.dart';
 import 'studio/schedule_page.dart';
+import 'studio/staff_page.dart';
 import 'studio/studio_bookings_page.dart';
+import 'studio/studio_reviews_page.dart';
 
 /// Satu alamat di panel. [builder] menerima bagian alamat setelah [slug],
 /// mis. kode booking, dan isi setelah tanda tanya.
@@ -209,5 +214,50 @@ final studioPages = [
     (code, _) => CheckInPage(code: code),
     icon: 'scan',
     area: PanelArea.checkIn,
+  ),
+  PanelPage(
+    'room',
+    'Studio & Room',
+    (name, _) => name == null ? const StudioProfilePage() : EditRoomPage(name),
+    icon: 'building',
+    group: 'Studio saya',
+    area: PanelArea.studioProfile,
+  ),
+  PanelPage(
+    'alat',
+    'Alat',
+    (_, query) => GearPage(room: query['room']),
+    icon: 'tool',
+    area: PanelArea.tools,
+    badge: (admin) => admin.gearInService.length,
+  ),
+  PanelPage(
+    'ulasan',
+    'Ulasan',
+    (_, _) => const StudioReviewsPage(),
+    icon: 'star_outline',
+    area: PanelArea.studioProfile,
+    badge: (admin) => admin.unanswered.length,
+  ),
+  PanelPage(
+    'pendapatan',
+    'Pendapatan',
+    (_, _) => const IncomePage(),
+    icon: 'wallet',
+    group: 'Usaha',
+    area: PanelArea.income,
+  ),
+  PanelPage(
+    'staf',
+    'Staf',
+    (_, _) => const StaffPage(),
+    icon: 'people',
+    area: PanelArea.staff,
+  ),
+  PanelPage(
+    'pengaturan',
+    'Pengaturan',
+    (_, _) => const StudioSettingsPage(),
+    icon: 'settings',
   ),
 ];

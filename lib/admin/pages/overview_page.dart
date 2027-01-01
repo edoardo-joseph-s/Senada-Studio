@@ -215,7 +215,6 @@ class _WeekChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final week = dayStats.sublist(dayStats.length - 7);
     final busiest = week.reduce((a, b) => b.bookings > a.bookings ? b : a);
     final total = week.fold(0, (sum, day) => sum + day.bookings);
@@ -225,47 +224,14 @@ class _WeekChart extends StatelessWidget {
           '$total booking, paling ramai '
           '${busiest.date.longLabel.split(',').first}',
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          spacing: AppSpace.lg,
-          children: [
-            for (final day in week)
-              Expanded(
-                child: MergeSemantics(
-                  child: Column(
-                    spacing: AppSpace.sm,
-                    children: [
-                      Text(
-                        '${day.bookings}',
-                        style: AppText.caption.copyWith(
-                          color: day == week.last
-                              ? colors.textPrimary
-                              : colors.textSecondary,
-                        ),
-                      ),
-                      Container(
-                        height: 180 * day.bookings / busiest.bookings,
-                        decoration: BoxDecoration(
-                          color: day == week.last
-                              ? colors.accent
-                              : colors.border,
-                          borderRadius: BorderRadius.circular(AppSpace.sm),
-                        ),
-                      ),
-                      Text(
-                        '${weekdaysShort[day.date.weekday % 7]} ${day.date.day}',
-                        style: AppText.caption.copyWith(
-                          color: day == week.last
-                              ? colors.textPrimary
-                              : colors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        ),
+        BarChart([
+          for (final day in week)
+            (
+              '${weekdaysShort[day.date.weekday % 7]} ${day.date.day}',
+              '${day.bookings}',
+              day.bookings,
+            ),
+        ]),
       ],
     );
   }
