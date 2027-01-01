@@ -21,7 +21,7 @@ void main() {
       path: '/studio?tab=pengajuan',
     );
     await tap(tester, find.text('Setujui Studio'));
-    expect(admin.studios, hasLength(7));
+    expect(admin.studios, hasLength(8));
 
     await tap(tester, find.text(StudioApplication.photoCheck));
     await tap(tester, find.text(StudioApplication.accountCheck));

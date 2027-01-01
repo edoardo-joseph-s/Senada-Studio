@@ -58,6 +58,26 @@ class PanelBooking extends Order {
   }
 }
 
+/// Jam buka semua studio.
+/// shortcut: jadwal dan blokir jam belum mengikuti jam buka per studio.
+/// Sambungkan kalau ada studio yang buka di luar jam ini.
+const openHour = 10;
+const closeHour = 22;
+
+/// Jam yang ditutup studio supaya tidak bisa dipesan.
+class RoomBlock {
+  const RoomBlock(this.studio, this.room, this.from, this.to, this.reason);
+
+  /// Alamat studionya, mis. `akustika-space`.
+  final String studio;
+  final String room;
+  final DateTime from;
+  final DateTime to;
+  final String reason;
+
+  String get hours => '${from.timeLabel}–${to.timeLabel}';
+}
+
 class TeamNote {
   const TeamNote(this.text, this.author, this.time);
 
@@ -609,6 +629,42 @@ List<PanelBooking> sampleBookings() {
       cancelled,
       DateTime(2026, 11, 22, 12, 15),
     ),
+    // Sesi lain minggu ini di Akustika Space.
+    for (final (index, (day, room, hour, customer)) in const [
+      (21, 1, 13, 'Anisa Rahayu'),
+      (21, 3, 19, 'Rama Wijaya'),
+      (22, 1, 16, 'Fitri Handayani'),
+      (22, 2, 19, 'Joko Susilo'),
+      (23, 1, 10, 'Ayu Permata'),
+      (23, 2, 15, 'Galang Pratama'),
+      (23, 3, 20, 'Rizky Maulana'),
+      (24, 1, 11, 'Siti Nurhaliza'),
+      (24, 1, 18, 'Hafiz Ramadhan'),
+      (24, 2, 13, 'Vina Oktavia'),
+      (24, 3, 16, 'Aldo Prakoso'),
+      (25, 1, 14, 'Raka Pratama'),
+      (25, 1, 19, 'Tania Putri'),
+      (25, 2, 10, 'Rendi Kurnia'),
+      (25, 3, 12, 'Wahyu Hidayat'),
+      (25, 3, 20, 'Melati Sari'),
+      (26, 1, 10, 'Bagus Pranata'),
+      (26, 2, 11, 'Mira Handayani'),
+      (26, 2, 18, 'Arya Nugraha'),
+      (26, 3, 14, 'Tasya Amelia'),
+      (28, 1, 13, 'Arif Setiawan'),
+      (28, 1, 19, 'Dinda Safira'),
+      (28, 2, 16, 'Reno Akbar'),
+      (28, 3, 10, 'Lia Marlina'),
+    ].indexed)
+      book(
+        'SND-${day}12-${201 + index}',
+        customer,
+        room == 3 ? vip : akustika,
+        room,
+        dec(day, hour),
+        day < 27 ? done : active,
+        dec(day - 2, 12 + index % 8, index * 2),
+      ),
   ];
 }
 

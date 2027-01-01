@@ -18,6 +18,18 @@ StatusKind bookingKind(PanelBooking booking) => switch (booking.status) {
   OrderStatus.noShow || OrderStatus.expired => StatusKind.neutral,
 };
 
+/// Status sesi seperti yang dilihat petugas studio.
+extension SessionStatus on PanelBooking {
+  String get sessionLabel => isPlaying
+      ? 'Sedang main'
+      : status == OrderStatus.active
+      ? 'Belum datang'
+      : status.label;
+  StatusKind get sessionKind => !isPlaying && status == OrderStatus.active
+      ? StatusKind.waiting
+      : bookingKind(this);
+}
+
 class BookingStatus extends StatelessWidget {
   const BookingStatus(this.booking, {super.key});
 

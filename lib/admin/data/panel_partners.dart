@@ -137,6 +137,24 @@ List<PanelStudio> sampleStudios() {
       ],
       account: PartnerAccount('Bank •••• 101'),
     ),
+    // Cabang yang belum diisi.
+    PanelStudio(
+      const Studio(
+        name: 'Akustika Loft',
+        room: 'Deluxe Room',
+        area: 'Palmerah',
+        distanceKm: 0,
+        pricePerHour: 0,
+        rating: 0,
+        photo: 'assets/images/home/gema_studio.jpg',
+        address: 'Jl. Palmerah Utara No. 12, Palmerah, Jakarta Barat',
+      ),
+      partner: 'Akustika Music Group',
+      manager: 'Bagas Wirawan',
+      rooms: [],
+      account: PartnerAccount('Bank •••• 213'),
+      published: false,
+    ),
   ];
 }
 
