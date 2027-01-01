@@ -5,7 +5,7 @@ import 'app_icon.dart';
 
 enum AppButtonStyle { primary, outline, text }
 
-/// Tombol 48px. `onPressed: null` menampilkan gaya nonaktif.
+/// Tombol [height] px. `onPressed: null` menampilkan gaya nonaktif.
 class AppButton extends StatelessWidget {
   const AppButton(
     this.label, {
@@ -15,6 +15,7 @@ class AppButton extends StatelessWidget {
     this.icon,
     this.iconSize = 16,
     this.padding = AppSpace.lg,
+    this.height = 48,
   });
 
   const AppButton.outline(
@@ -24,6 +25,7 @@ class AppButton extends StatelessWidget {
     this.icon,
     this.iconSize = 16,
     this.padding = AppSpace.lg,
+    this.height = 48,
   }) : style = AppButtonStyle.outline;
 
   final String label;
@@ -32,6 +34,7 @@ class AppButton extends StatelessWidget {
   final String? icon;
   final double iconSize;
   final double padding;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
@@ -61,7 +64,7 @@ class AppButton extends StatelessWidget {
         child: InkWell(
           onTap: onPressed,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
+            constraints: BoxConstraints(minHeight: height),
             child: Padding(
               padding: EdgeInsets.symmetric(
                 horizontal: padding,

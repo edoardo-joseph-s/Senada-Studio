@@ -23,6 +23,10 @@ class AppTextField extends StatelessWidget {
     this.onTap,
     this.keyboardType,
     this.filled = true,
+    this.radius,
+    this.error,
+    this.obscure = false,
+    this.onSubmitted,
   });
 
   final String? label;
@@ -41,6 +45,12 @@ class AppTextField extends StatelessWidget {
   final VoidCallback? onTap;
   final TextInputType? keyboardType;
   final bool filled;
+  final double? radius;
+
+  /// Pesan kesalahan di bawah kolom, sekaligus membuat garisnya merah.
+  final String? error;
+  final bool obscure;
+  final ValueChanged<String>? onSubmitted;
 
   @override
   Widget build(BuildContext context) {
@@ -74,12 +84,15 @@ class AppTextField extends StatelessWidget {
             color: filled ? colors.surface : colors.background,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(
-                filled && icon == null && lines == 1
-                    ? AppRadius.control
-                    : AppRadius.field,
+                radius ??
+                    (filled && icon == null && lines == 1
+                        ? AppRadius.control
+                        : AppRadius.field),
               ),
               side: BorderSide(
-                color: filled ? colors.border : colors.borderStrong,
+                color: error != null
+                    ? colors.error
+                    : (filled ? colors.border : colors.borderStrong),
               ),
             ),
             clipBehavior: Clip.antiAlias,
@@ -103,6 +116,8 @@ class AppTextField extends StatelessWidget {
                           : TextField(
                               controller: controller,
                               onChanged: onChanged,
+                              onSubmitted: onSubmitted,
+                              obscureText: obscure,
                               minLines: lines,
                               maxLines: lines,
                               maxLength: maxLength,
@@ -138,6 +153,11 @@ class AppTextField extends StatelessWidget {
             ),
           ),
         ),
+        if (error != null)
+          Semantics(
+            liveRegion: true,
+            child: Text(error!, style: caption.copyWith(color: colors.error)),
+          ),
         if (help != null) Text(help!, style: caption),
         if (maxLength != null && lines > 1)
           ValueListenableBuilder(
