@@ -1,33 +1,28 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/studio.dart';
+import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import 'app_icon.dart';
 
 /// Tombol simpan ke Favorit. [onPhoto] memberi isi putih supaya terbaca di
 /// atas foto.
 class BookmarkButton extends StatelessWidget {
-  const BookmarkButton({
-    super.key,
-    required this.saved,
-    required this.onPressed,
-    required this.studioName,
-    this.onPhoto = false,
-  });
+  const BookmarkButton(this.studio, {super.key, this.onPhoto = false});
 
-  final bool saved;
-  final VoidCallback onPressed;
-  final String studioName;
+  final Studio studio;
   final bool onPhoto;
 
   @override
   Widget build(BuildContext context) {
+    final saved = context.app.saved.contains(studio);
     final color = onPhoto ? AppColors.alwaysDark : context.colors.textPrimary;
     return Semantics(
       button: true,
       toggled: saved,
-      label: 'Simpan $studioName ke Favorit',
+      label: 'Simpan ${studio.name} ke Favorit',
       child: InkResponse(
-        onTap: onPressed,
+        onTap: () => context.app.toggleSaved(studio),
         radius: 22,
         child: SizedBox.square(
           dimension: 44,

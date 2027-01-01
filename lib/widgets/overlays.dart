@@ -115,6 +115,7 @@ Future<T?> showAppSheet<T>(
   required String title,
   required Widget child,
   Widget? bottom,
+  bool largeTitle = false,
 }) {
   return showModalBottomSheet<T>(
     context: context,
@@ -139,9 +140,8 @@ Future<T?> showAppSheet<T>(
               Expanded(
                 child: Text(
                   title,
-                  style: AppText.title.copyWith(
-                    color: context.colors.textPrimary,
-                  ),
+                  style: (largeTitle ? AppText.title : AppText.subtitle)
+                      .copyWith(color: context.colors.textPrimary),
                 ),
               ),
               AppIconButton(
@@ -159,6 +159,7 @@ Future<T?> showAppSheet<T>(
               AppSpace.sm,
               AppSpace.screen,
               AppSpace.xl +
+                  MediaQuery.viewInsetsOf(context).bottom +
                   (bottom == null ? MediaQuery.paddingOf(context).bottom : 0),
             ),
             child: child,

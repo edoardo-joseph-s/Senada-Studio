@@ -11,18 +11,25 @@ abstract final class SampleStudios {
     distanceKm: 1.8,
     pricePerHour: 120000,
     rating: 4.9,
+    reviewCount: 42,
+    minCapacity: 4,
+    capacity: 6,
     photo: '$_photos/gema_studio.jpg',
     slots: ['15:00', '19:00', '20:00'],
   );
   static const irama = Studio(
     name: 'Irama Space',
+    branchName: 'Irama Space Kemanggisan',
     room: 'Regular Room',
     area: 'Kemanggisan',
     distanceKm: 2.1,
     pricePerHour: 130000,
     rating: 4.7,
+    reviewCount: 36,
+    capacity: 4,
     photo: '$_photos/irama_space.jpg',
     slots: ['15:00', '18:00', '20:00'],
+    categories: {'Rehearsal', 'Mixing'},
   );
   static const ruangNada = Studio(
     name: 'Ruang Nada Studio',
@@ -31,7 +38,11 @@ abstract final class SampleStudios {
     distanceKm: 1.2,
     pricePerHour: 110000,
     rating: 4.8,
+    reviewCount: 58,
+    minCapacity: 4,
+    capacity: 6,
     photo: '$_photos/ruang_nada.jpg',
+    slots: ['13:00', '18:00', '20:00'],
   );
   static const melodi = Studio(
     name: 'Melodi Hub',
@@ -40,10 +51,15 @@ abstract final class SampleStudios {
     distanceKm: 1.5,
     pricePerHour: 100000,
     rating: 4.6,
+    reviewCount: 31,
+    capacity: 4,
     photo: '$_photos/melodi_hub.jpg',
+    slots: ['14:00', '15:00', '19:00'],
+    categories: {'Rehearsal', 'Podcast'},
   );
   static const akustika = Studio(
     name: 'Akustika Space',
+    branchName: 'Akustika Space Kemanggisan',
     room: 'Deluxe Room',
     area: 'Kemanggisan',
     distanceKm: 2.4,
@@ -52,9 +68,49 @@ abstract final class SampleStudios {
     reviewCount: 128,
     capacity: 6,
     photo: '$_photos/akustika_space.png',
+    slots: ['12:00', '13:00', '14:00'],
+    categories: {'Rehearsal', 'Recording'},
+    facilities: {'AC', 'Wi-Fi', 'Parkir', 'Operator'},
+  );
+  static const bintaro = Studio(
+    name: 'Senada Studio',
+    branchName: 'Senada Studio Bintaro',
+    room: 'Regular Room',
+    area: 'Bintaro',
+    city: 'Tangerang Selatan',
+    distanceKm: 4.8,
+    pricePerHour: 120000,
+    rating: 4.8,
+    reviewCount: 94,
+    capacity: 4,
+    photo: '$_photos/irama_space.jpg',
+    slots: ['18:00', '19:00', '20:00'],
+  );
+  static const kemang = Studio(
+    name: 'Senada Studio',
+    branchName: 'Senada Studio Kemang',
+    room: 'VIP Room',
+    area: 'Kemang',
+    city: 'Jakarta Selatan',
+    distanceKm: 6.5,
+    pricePerHour: 225000,
+    rating: 4.9,
+    reviewCount: 67,
+    capacity: 8,
+    photo: '$_photos/ruang_nada.jpg',
+    categories: {'Rehearsal', 'Recording', 'Mixing'},
   );
 
-  static const availableToday = [gema, irama];
-  static const nearest = [ruangNada, melodi];
-  static const topRated = akustika;
+  static const all = [
+    gema,
+    irama,
+    ruangNada,
+    melodi,
+    akustika,
+    bintaro,
+    kemang,
+  ];
+
+  /// Sumber data halaman pencarian, tinggal ditukar dengan panggilan jaringan.
+  static Future<List<Studio>> fetch() async => all;
 }

@@ -91,7 +91,7 @@ class MapPreview extends StatelessWidget {
                       Positioned(
                         left: at.dx,
                         top: at.dy,
-                        child: _PricePin(studio.shortPriceLabel),
+                        child: PricePin(studio.shortPriceLabel),
                       ),
                   ],
                 ),
@@ -104,14 +104,17 @@ class MapPreview extends StatelessWidget {
   }
 }
 
-class _PricePin extends StatelessWidget {
-  const _PricePin(this.label);
+/// Label harga dengan ujung runcing ke bawah.
+class PricePin extends StatelessWidget {
+  const PricePin(this.label, {super.key, this.selected = false});
 
   final String label;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final line = selected ? colors.accent : colors.textPrimary;
     return Column(
       children: [
         Container(
@@ -119,19 +122,18 @@ class _PricePin extends StatelessWidget {
           height: 34,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: colors.background,
-            border: Border.all(color: colors.textPrimary),
+            color: selected ? colors.accent : colors.background,
+            border: Border.all(color: line),
             borderRadius: BorderRadius.circular(AppRadius.pin),
           ),
           child: Text(
             label,
-            style: AppText.caption.copyWith(color: colors.textPrimary),
+            style: AppText.caption.copyWith(
+              color: selected ? colors.background : colors.textPrimary,
+            ),
           ),
         ),
-        CustomPaint(
-          size: const Size(12, 6),
-          painter: _PinTipPainter(colors.textPrimary),
-        ),
+        CustomPaint(size: const Size(12, 6), painter: _PinTipPainter(line)),
       ],
     );
   }
