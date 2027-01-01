@@ -3,70 +3,44 @@ import 'package:material_ui/material_ui.dart';
 import '../data/sample_studios.dart';
 import '../models/studio.dart';
 import '../theme/app_theme.dart';
+import '../state/app_state.dart';
+import '../widgets/app_button.dart';
+import '../widgets/app_chip.dart';
 import '../widgets/app_icon.dart';
-import '../widgets/app_tab_bar.dart';
 import '../widgets/map_preview.dart';
+import '../widgets/overlays.dart';
 import '../widgets/promo_banner.dart';
 import '../widgets/section_header.dart';
 import '../widgets/studio_card.dart';
 import '../widgets/studio_row.dart';
 
-class HomePage extends StatefulWidget {
+class HomePage extends StatelessWidget {
   const HomePage({super.key});
 
   @override
-  State<HomePage> createState() => _HomePageState();
-}
-
-class _HomePageState extends State<HomePage> {
-  /// Sementara di memori; pindah ke akun user kalau login sudah ada.
-  final _saved = <Studio>{};
-
-  void _toggleSaved(Studio studio) {
-    setState(() {
-      if (!_saved.remove(studio)) _saved.add(studio);
-    });
-  }
-
-  /// Pengganti navigasi sampai halaman tujuannya dibuat.
-  void _comingSoon(String page) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('Halaman $page belum tersedia')));
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      bottomNavigationBar: AppTabBar(
-        active: AppTab.home,
-        onSelected: (tab) {
-          if (tab != AppTab.home) _comingSoon(tab.label);
-        },
-      ),
-      body: SafeArea(
-        bottom: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.only(top: AppSpace.sm, bottom: AppSpace.xl),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: AppSpace.xl,
-            children: [
-              _header(),
-              _banners(),
-              _search(),
-              _availableToday(),
-              _nearest(),
-              _topRated(),
-              _map(),
-            ],
-          ),
+    return SafeArea(
+      bottom: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.only(top: AppSpace.sm, bottom: AppSpace.xl),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpace.xl,
+          children: [
+            _header(context),
+            _banners(context),
+            _search(context),
+            _availableToday(context),
+            _nearest(context),
+            _topRated(context),
+            _map(context),
+          ],
         ),
       ),
     );
   }
 
-  Widget _header() {
+  Widget _header(BuildContext context) {
     final colors = context.colors;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen),
@@ -75,7 +49,7 @@ class _HomePageState extends State<HomePage> {
         children: [
           Flexible(
             child: InkWell(
-              onTap: () => _comingSoon('Pilih Lokasi'),
+              onTap: () => context.comingSoon('Pilih Lokasi'),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -105,34 +79,22 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
           ),
-          Semantics(
-            button: true,
+          AppIconButton(
+            'bell',
             label: 'Notifikasi',
-            child: Material(
-              color: colors.background,
-              shape: CircleBorder(side: BorderSide(color: colors.borderStrong)),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => _comingSoon('Notifikasi'),
-                child: SizedBox.square(
-                  dimension: 44,
-                  child: Center(
-                    child: AppIcon('bell', color: colors.textPrimary),
-                  ),
-                ),
-              ),
-            ),
+            circled: true,
+            onPressed: () => context.comingSoon('Notifikasi'),
           ),
         ],
       ),
     );
   }
 
-  Widget _banners() {
+  Widget _banners(BuildContext context) {
     // Banner berikutnya mengintip 20px di kanan, seperti di design.
     final width =
         MediaQuery.sizeOf(context).width - 2 * AppSpace.screen - AppSpace.md;
-    return _HorizontalList(
+    return HorizontalList(
       children: [
         SizedBox(
           width: width,
@@ -141,7 +103,7 @@ class _HomePageState extends State<HomePage> {
             subtitle: 'Gema Studio kosong jam 19:00 dan 20:00',
             button: 'Lihat Slot',
             photo: 'assets/images/home/banner_slot.jpg',
-            onPressed: () => _comingSoon('Pilih Jadwal'),
+            onPressed: () => context.comingSoon('Pilih Jadwal'),
           ),
         ),
         SizedBox(
@@ -152,14 +114,14 @@ class _HomePageState extends State<HomePage> {
             button: 'Lihat Pesanan',
             photo: 'assets/images/home/banner_jadwal.jpg',
             dimPhoto: true,
-            onPressed: () => _comingSoon('Pesanan'),
+            onPressed: () => context.comingSoon('Pesanan'),
           ),
         ),
       ],
     );
   }
 
-  Widget _search() {
+  Widget _search(BuildContext context) {
     final colors = context.colors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -172,7 +134,7 @@ class _HomePageState extends State<HomePage> {
             borderRadius: BorderRadius.circular(AppRadius.field),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
-              onTap: () => _comingSoon('Cari'),
+              onTap: () => context.comingSoon('Cari'),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(AppSpace.lg, 2, 7, 2),
                 child: Row(
@@ -192,7 +154,7 @@ class _HomePageState extends State<HomePage> {
                       label: 'Filter',
                       child: InkResponse(
                         radius: 22,
-                        onTap: () => _comingSoon('Filter'),
+                        onTap: () => context.comingSoon('Filter'),
                         child: AppIcon(
                           'filter',
                           color: colors.textPrimary,
@@ -206,10 +168,10 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         ),
-        _HorizontalList(
+        HorizontalList(
           gap: AppSpace.sm,
           children: [
-            _CategoryChip(label: 'Semua', selected: true, onTap: () {}),
+            AppChip(label: 'Semua', selected: true, onTap: () {}),
             // Di design, kategori lain membuka Hasil Pencarian.
             for (final label in const [
               'Rehearsal',
@@ -217,9 +179,9 @@ class _HomePageState extends State<HomePage> {
               'Podcast',
               'Mixing',
             ])
-              _CategoryChip(
+              AppChip(
                 label: label,
-                onTap: () => _comingSoon('Hasil Pencarian'),
+                onTap: () => context.comingSoon('Hasil Pencarian'),
               ),
           ],
         ),
@@ -227,26 +189,26 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _availableToday() {
+  Widget _availableToday(BuildContext context) {
     return _Section(
       header: SectionHeader(
         title: 'Tersedia Hari Ini',
-        onAction: () => _comingSoon('Hasil Pencarian'),
+        onAction: () => context.comingSoon('Hasil Pencarian'),
       ),
-      child: _HorizontalList(
+      child: HorizontalList(
         children: [
           for (final studio in SampleStudios.availableToday)
-            SizedBox(width: 232, child: _card(studio)),
+            SizedBox(width: 232, child: _card(context, studio)),
         ],
       ),
     );
   }
 
-  Widget _nearest() {
+  Widget _nearest(BuildContext context) {
     return _Section(
       header: SectionHeader(
         title: 'Studio Terdekat',
-        onAction: () => _comingSoon('Hasil Pencarian'),
+        onAction: () => context.comingSoon('Hasil Pencarian'),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen),
@@ -257,9 +219,9 @@ class _HomePageState extends State<HomePage> {
                 Divider(height: 1, thickness: 1, color: context.colors.border),
               StudioRow(
                 studio: studio,
-                saved: _saved.contains(studio),
-                onTap: () => _comingSoon('Detail Studio'),
-                onToggleSaved: () => _toggleSaved(studio),
+                saved: context.app.saved.contains(studio),
+                onTap: () => context.comingSoon('Detail Studio'),
+                onToggleSaved: () => context.app.toggleSaved(studio),
               ),
             ],
           ],
@@ -268,41 +230,41 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _topRated() {
+  Widget _topRated(BuildContext context) {
     return _Section(
       header: SectionHeader(
         title: 'Populer & Rating Tertinggi',
-        onAction: () => _comingSoon('Hasil Pencarian'),
+        onAction: () => context.comingSoon('Hasil Pencarian'),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen),
-        child: _card(SampleStudios.topRated, featured: true),
+        child: _card(context, SampleStudios.topRated, featured: true),
       ),
     );
   }
 
-  Widget _map() {
+  Widget _map(BuildContext context) {
     return _Section(
       header: SectionHeader(
         title: 'Jelajahi di Peta',
         action: 'Buka Peta',
         showArrow: true,
-        onAction: () => _comingSoon('Peta'),
+        onAction: () => context.comingSoon('Peta'),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen),
-        child: MapPreview(onTap: () => _comingSoon('Peta')),
+        child: MapPreview(onTap: () => context.comingSoon('Peta')),
       ),
     );
   }
 
-  Widget _card(Studio studio, {bool featured = false}) {
+  Widget _card(BuildContext context, Studio studio, {bool featured = false}) {
     return StudioCard(
       studio: studio,
       featured: featured,
-      saved: _saved.contains(studio),
-      onTap: () => _comingSoon('Detail Studio'),
-      onToggleSaved: () => _toggleSaved(studio),
+      saved: context.app.saved.contains(studio),
+      onTap: () => context.comingSoon('Detail Studio'),
+      onToggleSaved: () => context.app.toggleSaved(studio),
     );
   }
 }
@@ -319,68 +281,6 @@ class _Section extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpace.md,
       children: [header, child],
-    );
-  }
-}
-
-class _HorizontalList extends StatelessWidget {
-  const _HorizontalList({required this.children, this.gap = AppSpace.md});
-
-  final List<Widget> children;
-  final double gap;
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: gap,
-        children: children,
-      ),
-    );
-  }
-}
-
-class _CategoryChip extends StatelessWidget {
-  const _CategoryChip({
-    required this.label,
-    required this.onTap,
-    this.selected = false,
-  });
-
-  final String label;
-  final VoidCallback onTap;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: Material(
-        color: selected ? colors.accentSubtle : colors.background,
-        shape: StadiumBorder(
-          side: BorderSide(
-            color: selected ? colors.accent : colors.borderStrong,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-            child: Text(
-              label,
-              style: AppText.caption.copyWith(
-                color: selected ? colors.accentText : colors.textPrimary,
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

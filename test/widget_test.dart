@@ -1,23 +1,21 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:senada_studio/data/sample_studios.dart';
-import 'package:senada_studio/pages/home_page.dart';
-import 'package:senada_studio/theme/app_theme.dart';
+import 'package:senada_studio/main.dart';
+import 'package:senada_studio/state/app_state.dart';
 
 Future<void> pumpHome(
   WidgetTester tester, {
   Size size = const Size(390, 844),
   double textScale = 1,
-  ThemeData? theme,
+  ThemeMode themeMode = ThemeMode.light,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearAllTestValues);
-  await tester.pumpWidget(
-    MaterialApp(theme: theme ?? AppTheme.light, home: const HomePage()),
-  );
+  await tester.pumpWidget(SenadaApp(state: AppState(), themeMode: themeMode));
   await tester.pump();
 }
 
@@ -84,7 +82,7 @@ void main() {
   }
 
   testWidgets('mode gelap', (tester) async {
-    await pumpHome(tester, theme: AppTheme.dark);
+    await pumpHome(tester, themeMode: ThemeMode.dark);
     expect(tester.takeException(), isNull);
   });
 }

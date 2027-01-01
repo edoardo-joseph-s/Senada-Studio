@@ -16,6 +16,10 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.textSecondary,
     required this.textMuted,
     required this.success,
+    required this.error,
+    required this.disabled,
+    required this.textDisabled,
+    required this.overlay,
   });
 
   static const light = AppColors(
@@ -30,6 +34,10 @@ class AppColors extends ThemeExtension<AppColors> {
     textSecondary: Color(0xFF52525B),
     textMuted: Color(0xFFA1A1AA),
     success: Color(0xFF15803D),
+    error: Color(0xFFB91C1C),
+    disabled: Color(0xFFE4E4E7),
+    textDisabled: Color(0xFF6B6B74),
+    overlay: Color(0x9918181B),
   );
 
   static const dark = AppColors(
@@ -44,6 +52,10 @@ class AppColors extends ThemeExtension<AppColors> {
     textSecondary: Color(0xFFA1A1AA),
     textMuted: Color(0xFF8A8A93),
     success: Color(0xFF4CC07A),
+    error: Color(0xFFF28B82),
+    disabled: Color(0xFF2E2E33),
+    textDisabled: Color(0xFF8A8A93),
+    overlay: Color(0xB8101012),
   );
 
   /// Di atas foto: tetap sama di mode terang dan gelap.
@@ -62,6 +74,10 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color textSecondary;
   final Color textMuted;
   final Color success;
+  final Color error;
+  final Color disabled;
+  final Color textDisabled;
+  final Color overlay;
 
   @override
   AppColors copyWith() => this;
@@ -93,11 +109,13 @@ abstract final class AppRadius {
   static const double pin = 16;
   static const double card = 20;
   static const double control = 24;
+  static const double sheet = 28;
   static const double full = 999;
 }
 
 /// Gaya teks tanpa warna; warnanya dipasang lewat `copyWith`.
 abstract final class AppText {
+  static final display = _style(28, 34, FontWeight.w600);
   static final title = _style(20, 28, FontWeight.w600);
   static final subtitle = _style(16, 24, FontWeight.w600);
   static final body = _style(16, 24, FontWeight.w400);
@@ -137,6 +155,11 @@ abstract final class AppTheme {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.card),
         ),
+      ),
+      dividerTheme: DividerThemeData(
+        color: colors.border,
+        space: 1,
+        thickness: 1,
       ),
       extensions: [colors],
     );

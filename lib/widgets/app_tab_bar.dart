@@ -4,15 +4,16 @@ import '../theme/app_theme.dart';
 import 'app_icon.dart';
 
 enum AppTab {
-  home('Beranda', 'explore_active'),
-  orders('Pesanan', 'calendar'),
-  favorites('Favorit', 'bookmark'),
-  profile('Profil', 'profile');
+  home('Beranda', 'explore', 'explore_active'),
+  orders('Pesanan', 'calendar', 'calendar_active'),
+  favorites('Favorit', 'bookmark', 'bookmark_filled'),
+  profile('Profil', 'profile', 'profile_active');
 
-  const AppTab(this.label, this.icon);
+  const AppTab(this.label, this.icon, this.activeIcon);
 
   final String label;
   final String icon;
+  final String activeIcon;
 }
 
 class AppTabBar extends StatelessWidget {
@@ -45,7 +46,7 @@ class AppTabBar extends StatelessWidget {
                         spacing: AppSpace.xs,
                         children: [
                           AppIcon(
-                            tab.icon,
+                            tab == active ? tab.activeIcon : tab.icon,
                             color: tab == active
                                 ? colors.accent
                                 : colors.textMuted,
