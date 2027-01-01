@@ -50,6 +50,28 @@ class Studio {
   final List<String> slots;
 
   String get title => '${branchName ?? name} – $room';
+
+  /// Ruangan lain di studio yang sama.
+  Studio withRoom(String room, int pricePerHour) => Studio(
+    name: name,
+    branchName: branchName,
+    room: room,
+    area: area,
+    city: city,
+    distanceKm: distanceKm,
+    pricePerHour: pricePerHour,
+    rating: rating,
+    reviewCount: reviewCount,
+    minCapacity: minCapacity,
+    capacity: capacity,
+    photo: photo,
+    slots: slots,
+    categories: categories,
+    facilities: facilities,
+    address: address,
+    manager: manager,
+  );
+
   bool get isClosed => closedUntil != null;
   String get location => '$area, $city';
   String get distanceLabel => '$distanceKm km';

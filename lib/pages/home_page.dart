@@ -18,6 +18,7 @@ import '../widgets/studio_row.dart';
 import 'filter_sheet.dart';
 import 'location_sheet.dart';
 import 'map_page.dart';
+import 'navigation.dart';
 import 'search_page.dart';
 import 'search_results_page.dart';
 
@@ -110,7 +111,7 @@ class HomePage extends StatelessWidget {
             subtitle: 'Gema Studio kosong jam 19:00 dan 20:00',
             button: 'Lihat Slot',
             photo: 'assets/images/home/banner_slot.jpg',
-            onPressed: () => context.comingSoon('Pilih Jadwal'),
+            onPressed: () => context.bookStudio(SampleStudios.gema),
           ),
         ),
         SizedBox(
@@ -121,7 +122,7 @@ class HomePage extends StatelessWidget {
             button: 'Lihat Pesanan',
             photo: 'assets/images/home/banner_jadwal.jpg',
             dimPhoto: true,
-            onPressed: () => context.comingSoon('Pesanan'),
+            onPressed: () => context.openOrders(),
           ),
         ),
       ],

@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../data/sample_orders.dart';
 import '../models/dates.dart';
 import '../models/order.dart';
+import '../models/review.dart';
 import '../models/studio.dart';
 import '../widgets/app_tab_bar.dart';
 
@@ -26,6 +28,9 @@ class AppState extends ChangeNotifier {
   AppTab tab = AppTab.home;
   bool signedIn = true;
 
+  /// Tab Riwayat yang terbuka di Pesanan Saya.
+  bool showHistory = false;
+
   /// Akun yang diblokir admin tidak bisa booking.
   bool blocked = false;
   final saved = <Studio>{};
@@ -33,11 +38,24 @@ class AppState extends ChangeNotifier {
   /// Kota yang dipilih di Pilih Lokasi.
   String city = 'Jakarta Barat';
   final recentSearches = ['Kemanggisan', 'Jakarta Barat', 'Akustika Space'];
-  final orders = <Order>[];
+  final orders = sampleOrders();
   Timer? _expiry;
 
   void selectTab(AppTab value) {
     tab = value;
+    notifyListeners();
+  }
+
+  void openOrders({bool history = false}) {
+    tab = AppTab.orders;
+    showHistory = history;
+    notifyListeners();
+  }
+
+  /// shortcut: langsung masuk sebagai akun contoh, sambungkan ke halaman login
+  /// begitu sudah dibuat.
+  void signIn() {
+    signedIn = true;
     notifyListeners();
   }
 
@@ -65,7 +83,15 @@ class AppState extends ChangeNotifier {
   static const hours = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
   static const _sampleFullHours = {10, 11, 17};
 
-  bool isFree(Studio studio, String room, DateTime date, int hour) {
+  /// [moving] adalah pesanan yang sedang diubah jadwalnya, jadi slotnya sendiri
+  /// tidak dihitung.
+  bool isFree(
+    Studio studio,
+    String room,
+    DateTime date,
+    int hour, {
+    Order? moving,
+  }) {
     final at = DateTime(date.year, date.month, date.day, hour);
     if (!at.isAfter(now())) return false;
     if (_sampleFullHours.contains(hour)) return false;
@@ -73,6 +99,7 @@ class AppState extends ChangeNotifier {
     if (studio.slots.isEmpty && date.dateOnly == now().dateOnly) return false;
     return !orders.any(
       (o) =>
+          o != moving &&
           o.status.holdsSlot &&
           o.studio.title == studio.title &&
           o.room == room &&
@@ -82,17 +109,63 @@ class AppState extends ChangeNotifier {
   }
 
   /// Jam mulai sesi 2 jam yang memuat [hour], atau `null` kalau tidak muat.
-  int? sessionStart(Studio studio, String room, DateTime date, int hour) {
-    bool free(int h) => hours.contains(h) && isFree(studio, room, date, h);
+  int? sessionStart(
+    Studio studio,
+    String room,
+    DateTime date,
+    int hour, {
+    Order? moving,
+  }) {
+    bool free(int h) =>
+        hours.contains(h) && isFree(studio, room, date, h, moving: moving);
     if (!free(hour)) return null;
     if (free(hour + 1)) return hour;
     if (free(hour - 1)) return hour - 1;
     return null;
   }
 
-  bool _sessionFree(Studio studio, String room, DateTime start) =>
-      isFree(studio, room, start, start.hour) &&
-      isFree(studio, room, start, start.hour + 1);
+  bool _sessionFree(
+    Studio studio,
+    String room,
+    DateTime start, {
+    Order? moving,
+  }) =>
+      isFree(studio, room, start, start.hour, moving: moving) &&
+      isFree(studio, room, start, start.hour + 1, moving: moving);
+
+  /// Melempar [BookingError.slotTaken] kalau jam barunya keburu diambil.
+  void reschedule(Order order, DateTime start) {
+    if (!order.canChange(now()) ||
+        !_sessionFree(order.studio, order.room, start, moving: order)) {
+      throw BookingError.slotTaken;
+    }
+    order.start = start;
+    notifyListeners();
+  }
+
+  void cancelOrder(Order order, [RefundAccount? account]) {
+    if (account != null) {
+      order.refund = Refund(
+        RefundReason.customer,
+        order.cancelRefund,
+        account: account,
+      );
+    }
+    setStatus(order, OrderStatus.cancelled);
+  }
+
+  /// Mengisi atau memperbaiki rekening untuk refund yang sudah disetujui.
+  void sendRefundAccount(Order order, RefundAccount account) {
+    order.refund!
+      ..account = account
+      ..onHold = false;
+    notifyListeners();
+  }
+
+  void addReview(Order order, Review review) {
+    order.review = review;
+    notifyListeners();
+  }
 
   /// Melempar [BookingError] kalau slotnya keburu diambil atau akun diblokir.
   Order createOrder(Studio studio, String room, DateTime start, String note) {
@@ -133,10 +206,13 @@ class AppState extends ChangeNotifier {
   }
 
   /// Cek pembayaran yang masuk setelah waktunya habis. Booking jadi aktif
-  /// kalau slotnya masih kosong.
+  /// kalau slotnya masih kosong, kalau tidak uangnya kembali penuh.
   void checkLatePayment(Order order) {
     if (_sessionFree(order.studio, order.room, order.start)) {
       setStatus(order, OrderStatus.active);
+    } else {
+      order.refund = Refund(RefundReason.latePayment, order.pricing.total);
+      setStatus(order, OrderStatus.cancelled);
     }
   }
 

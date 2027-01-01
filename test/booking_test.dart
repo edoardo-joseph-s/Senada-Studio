@@ -56,7 +56,9 @@ void main() {
     final other = book();
     app.setStatus(late, OrderStatus.checking);
     app.checkLatePayment(late);
-    expect(late.status, OrderStatus.checking);
+    expect(late.status, OrderStatus.cancelled);
+    expect(late.refund!.amount, 340000);
+    app.setStatus(late, OrderStatus.checking);
     app.setStatus(other, OrderStatus.expired);
     app.checkLatePayment(late);
     expect(late.status, OrderStatus.active);
