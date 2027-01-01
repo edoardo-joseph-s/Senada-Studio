@@ -11,8 +11,24 @@ class AppState extends ChangeNotifier {
   bool signedIn = true;
   final saved = <Studio>{};
 
+  /// Kota yang dipilih di Pilih Lokasi.
+  String city = 'Jakarta Barat';
+  final recentSearches = ['Kemanggisan', 'Jakarta Barat', 'Akustika Space'];
+
   void selectTab(AppTab value) {
     tab = value;
+    notifyListeners();
+  }
+
+  void selectCity(String value) {
+    city = value;
+    notifyListeners();
+  }
+
+  void rememberSearch(String query) {
+    recentSearches
+      ..remove(query)
+      ..insert(0, query);
     notifyListeners();
   }
 

@@ -8,35 +8,51 @@ class Studio {
     required this.pricePerHour,
     required this.rating,
     required this.photo,
+    this.city = 'Jakarta Barat',
+    this.branchName,
     this.reviewCount = 0,
+    this.minCapacity,
     this.capacity = 0,
     this.slots = const [],
+    this.categories = const {'Rehearsal'},
+    this.facilities = const {'AC', 'Wi-Fi', 'Parkir'},
   });
 
   final String name;
   final String room;
   final String area;
+  final String city;
+
+  /// Nama lengkap kalau studionya punya cabang, mis. `Akustika Space Kemanggisan`.
+  final String? branchName;
   final double distanceKm;
   final int pricePerHour;
   final double rating;
   final String photo;
   final int reviewCount;
+  final int? minCapacity;
   final int capacity;
+  final Set<String> categories;
+  final Set<String> facilities;
 
   /// Jam kosong hari ini, mis. `19:00`.
   final List<String> slots;
 
+  String get title => '${branchName ?? name} – $room';
   String get distanceLabel => '$distanceKm km';
-
-  /// `120000` -> `Rp120.000`
-  String get priceLabel {
-    final digits = pricePerHour.toString().replaceAllMapped(
-      RegExp(r'\B(?=(\d{3})+$)'),
-      (_) => '.',
-    );
-    return 'Rp$digits';
-  }
+  String get priceLabel => rupiah(pricePerHour);
+  String get capacityLabel =>
+      '${minCapacity == null ? '' : '$minCapacity–'}$capacity orang';
 
   /// `120000` -> `Rp120 rb`, untuk pin peta.
   String get shortPriceLabel => 'Rp${pricePerHour ~/ 1000} rb';
+}
+
+/// `120000` -> `Rp120.000`
+String rupiah(int amount) {
+  final digits = amount.toString().replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+$)'),
+    (_) => '.',
+  );
+  return 'Rp$digits';
 }

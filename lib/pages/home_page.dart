@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/sample_studios.dart';
+import '../models/search_filter.dart';
 import '../models/studio.dart';
 import '../theme/app_theme.dart';
 import '../state/app_state.dart';
@@ -10,9 +11,15 @@ import '../widgets/app_icon.dart';
 import '../widgets/map_preview.dart';
 import '../widgets/overlays.dart';
 import '../widgets/promo_banner.dart';
+import '../widgets/search_field.dart';
 import '../widgets/section_header.dart';
 import '../widgets/studio_card.dart';
 import '../widgets/studio_row.dart';
+import 'filter_sheet.dart';
+import 'location_sheet.dart';
+import 'map_page.dart';
+import 'search_page.dart';
+import 'search_results_page.dart';
 
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
@@ -49,7 +56,7 @@ class HomePage extends StatelessWidget {
         children: [
           Flexible(
             child: InkWell(
-              onTap: () => context.comingSoon('Pilih Lokasi'),
+              onTap: () => showLocationSheet(context),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -65,7 +72,7 @@ class HomePage extends StatelessWidget {
                     children: [
                       Flexible(
                         child: Text(
-                          'Jakarta Barat',
+                          context.app.city,
                           overflow: TextOverflow.ellipsis,
                           style: AppText.subtitle.copyWith(
                             color: colors.textPrimary,
@@ -121,67 +128,44 @@ class HomePage extends StatelessWidget {
     );
   }
 
+  void _openResults(
+    BuildContext context, [
+    SearchFilter filter = const SearchFilter(),
+  ]) =>
+      context.push(SearchResultsPage(query: context.app.city, filter: filter));
+
+  Future<void> _openFilter(BuildContext context) async {
+    final city = context.app.city;
+    final filter = await showFilterSheet(
+      context,
+      const SearchFilter(),
+      count: (filter) => filter.apply(SampleStudios.all, city).length,
+    );
+    if (filter != null && context.mounted) _openResults(context, filter);
+  }
+
   Widget _search(BuildContext context) {
-    final colors = context.colors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpace.md,
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen),
-          child: Material(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(AppRadius.field),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => context.comingSoon('Cari'),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(AppSpace.lg, 2, 7, 2),
-                child: Row(
-                  spacing: AppSpace.sm,
-                  children: [
-                    AppIcon('search', color: colors.textPrimary),
-                    Expanded(
-                      child: Text(
-                        'Cari studio atau area',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.body.copyWith(color: colors.textMuted),
-                      ),
-                    ),
-                    Semantics(
-                      button: true,
-                      label: 'Filter',
-                      child: InkResponse(
-                        radius: 22,
-                        onTap: () => context.comingSoon('Filter'),
-                        child: AppIcon(
-                          'filter',
-                          color: colors.textPrimary,
-                          size: 44,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          child: SearchField(
+            onTap: () => context.push(const SearchPage()),
+            onFilter: () => _openFilter(context),
           ),
         ),
         HorizontalList(
           gap: AppSpace.sm,
           children: [
-            AppChip(label: 'Semua', selected: true, onTap: () {}),
             // Di design, kategori lain membuka Hasil Pencarian.
-            for (final label in const [
-              'Rehearsal',
-              'Recording',
-              'Podcast',
-              'Mixing',
-            ])
+            for (final category in studioCategories)
               AppChip(
-                label: label,
-                onTap: () => context.comingSoon('Hasil Pencarian'),
+                label: category,
+                selected: category == allCategories,
+                onTap: () =>
+                    _openResults(context, SearchFilter(category: category)),
               ),
           ],
         ),
@@ -190,15 +174,19 @@ class HomePage extends StatelessWidget {
   }
 
   Widget _availableToday(BuildContext context) {
+    final studios = SampleStudios.all.where(
+      (s) => s.city.contains(context.app.city) && s.slots.isNotEmpty,
+    );
+    if (studios.isEmpty) return const SizedBox.shrink();
     return _Section(
       header: SectionHeader(
         title: 'Tersedia Hari Ini',
-        onAction: () => context.comingSoon('Hasil Pencarian'),
+        onAction: () => _openResults(context),
       ),
       child: HorizontalList(
         children: [
-          for (final studio in SampleStudios.availableToday)
-            SizedBox(width: 232, child: _card(context, studio)),
+          for (final studio in studios)
+            SizedBox(width: 232, child: StudioCard(studio: studio)),
         ],
       ),
     );
@@ -208,21 +196,20 @@ class HomePage extends StatelessWidget {
     return _Section(
       header: SectionHeader(
         title: 'Studio Terdekat',
-        onAction: () => context.comingSoon('Hasil Pencarian'),
+        onAction: () => _openResults(context),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen),
         child: Column(
           children: [
-            for (final (index, studio) in SampleStudios.nearest.indexed) ...[
+            for (final (index, studio)
+                in StudioSort.nearest
+                    .apply(_inCity(context))
+                    .take(2)
+                    .indexed) ...[
               if (index > 0)
                 Divider(height: 1, thickness: 1, color: context.colors.border),
-              StudioRow(
-                studio: studio,
-                saved: context.app.saved.contains(studio),
-                onTap: () => context.comingSoon('Detail Studio'),
-                onToggleSaved: () => context.app.toggleSaved(studio),
-              ),
+              StudioRow(studio),
             ],
           ],
         ),
@@ -234,11 +221,12 @@ class HomePage extends StatelessWidget {
     return _Section(
       header: SectionHeader(
         title: 'Populer & Rating Tertinggi',
-        onAction: () => context.comingSoon('Hasil Pencarian'),
+        onAction: () =>
+            _openResults(context, const SearchFilter(sort: StudioSort.rating)),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen),
-        child: _card(context, SampleStudios.topRated, featured: true),
+        child: StudioCard(studio: _topStudio(context), featured: true),
       ),
     );
   }
@@ -249,24 +237,26 @@ class HomePage extends StatelessWidget {
         title: 'Jelajahi di Peta',
         action: 'Buka Peta',
         showArrow: true,
-        onAction: () => context.comingSoon('Peta'),
+        onAction: () => context.push(const MapPage()),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen),
-        child: MapPreview(onTap: () => context.comingSoon('Peta')),
+        child: MapPreview(onTap: () => context.push(const MapPage())),
       ),
     );
   }
 
-  Widget _card(BuildContext context, Studio studio, {bool featured = false}) {
-    return StudioCard(
-      studio: studio,
-      featured: featured,
-      saved: context.app.saved.contains(studio),
-      onTap: () => context.comingSoon('Detail Studio'),
-      onToggleSaved: () => context.app.toggleSaved(studio),
-    );
-  }
+  Iterable<Studio> _inCity(BuildContext context) =>
+      const SearchFilter().apply(SampleStudios.all, context.app.city);
+
+  /// Kalau rating sama, yang ulasannya paling banyak.
+  Studio _topStudio(BuildContext context) => _inCity(context).reduce(
+    (a, b) =>
+        b.rating > a.rating ||
+            b.rating == a.rating && b.reviewCount > a.reviewCount
+        ? b
+        : a,
+  );
 }
 
 class _Section extends StatelessWidget {
