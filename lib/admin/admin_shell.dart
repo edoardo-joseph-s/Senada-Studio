@@ -28,11 +28,15 @@ class PanelScaffold extends StatelessWidget {
     required this.title,
     required this.children,
     this.back = false,
+    this.area,
   });
 
   final String title;
   final List<Widget> children;
   final bool back;
+
+  /// Menampilkan keterangan kalau perannya cuma boleh melihat bagian ini.
+  final PanelArea? area;
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +61,14 @@ class PanelScaffold extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       spacing: AppSpace.xl,
-                      children: children,
+                      children: [
+                        if (context.admin.access(area) == PanelAccess.view)
+                          const PanelNote(
+                            'Peranmu cuma bisa melihat halaman ini, nggak bisa '
+                            'mengubahnya.',
+                          ),
+                        ...children,
+                      ],
                     ),
                   ),
                 ),

@@ -48,7 +48,12 @@ class _AuthPageState extends State<AuthPage> {
     _error = null;
   });
 
+  bool get _canSignIn => _email.trim().isNotEmpty && _password.isNotEmpty;
+  bool get _canVerify => _code.length == 6 && _error == null;
+
+  // Enter bisa ditekan sebelum tombolnya sempat aktif, jadi isinya dicek lagi.
   void _signIn() {
+    if (!_canSignIn) return;
     final admin = context.admin;
     switch (admin.checkPassword(_email, _password)) {
       case SignInResult.ok when admin.isRemembered(_email):
@@ -73,6 +78,7 @@ class _AuthPageState extends State<AuthPage> {
   }
 
   void _verify(PanelAccount account) {
+    if (!_canVerify) return;
     if (_code == temporaryCode) {
       context.admin.signIn(account, remember: _remember);
     } else {
@@ -212,15 +218,13 @@ class _AuthPageState extends State<AuthPage> {
   List<Widget> _form(BuildContext context) {
     switch (_step) {
       case _Step.signIn:
-        final ready = _email.trim().isNotEmpty && _password.isNotEmpty;
-        final submit = ready ? _signIn : null;
         return [
           const _Title(
             'Masuk ke panel',
             'Pakai email yang terdaftar di undanganmu.',
           ),
-          _emailField(onSubmitted: submit),
-          _passwordField('Kata sandi', error: _error, onDone: submit),
+          _emailField(onSubmitted: _signIn),
+          _passwordField('Kata sandi', error: _error, onDone: _signIn),
           Row(
             spacing: AppSpace.md,
             children: [
@@ -244,21 +248,18 @@ class _AuthPageState extends State<AuthPage> {
               ),
             ],
           ),
-          _button('Masuk', submit),
+          _button('Masuk', _canSignIn ? _signIn : null),
         ];
       case _Step.code:
         final account = context.admin.accountOf(_email)!;
-        final submit = _code.length == 6 && _error == null
-            ? () => _verify(account)
-            : null;
         return [
           _Title(
             'Masukkan kode',
             'Buka aplikasi autentikator, lalu ketik kode 6 digit untuk '
                 '${account.email}.',
           ),
-          _codeInput(() => submit?.call()),
-          _button('Verifikasi', submit),
+          _codeInput(() => _verify(account)),
+          _button('Verifikasi', _canVerify ? () => _verify(account) : null),
           _textButton('Kembali ke Masuk', _Step.signIn),
         ];
       case _Step.noAccess:
@@ -363,9 +364,6 @@ class _AuthPageState extends State<AuthPage> {
       case _Step.activate:
         final invited = _invite.account;
         final account = PanelAccount(_name.trim(), invited.email, invited.role);
-        final submit = _code.length == 6 && _error == null
-            ? () => _verify(account)
-            : null;
         return [
           const _Title(
             'Aktifkan verifikasi 2 langkah',
@@ -373,8 +371,11 @@ class _AuthPageState extends State<AuthPage> {
                 'muncul.',
           ),
           const _AuthenticatorSetup(),
-          _codeInput(() => submit?.call()),
-          _button('Aktifkan dan Masuk', submit),
+          _codeInput(() => _verify(account)),
+          _button(
+            'Aktifkan dan Masuk',
+            _canVerify ? () => _verify(account) : null,
+          ),
         ];
     }
   }

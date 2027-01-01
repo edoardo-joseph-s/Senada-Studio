@@ -901,3 +901,43 @@ class TwoColumns extends StatelessWidget {
     );
   }
 }
+
+/// Nama dan nilai dengan garis isi di bawahnya.
+class ProgressRow extends StatelessWidget {
+  const ProgressRow(
+    this.label,
+    this.value,
+    this.fraction, {
+    super.key,
+    this.accent = false,
+  });
+
+  final String label;
+  final String value;
+  final double fraction;
+  final bool accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Column(
+      spacing: AppSpace.sm,
+      children: [
+        Row(
+          spacing: AppSpace.sm,
+          children: [
+            Expanded(child: PanelText(label)),
+            PanelText(value, strong: true),
+          ],
+        ),
+        LinearProgressIndicator(
+          value: fraction,
+          minHeight: 8,
+          borderRadius: BorderRadius.circular(AppSpace.xs),
+          backgroundColor: colors.surface,
+          color: accent ? colors.accent : colors.textSecondary,
+        ),
+      ],
+    );
+  }
+}

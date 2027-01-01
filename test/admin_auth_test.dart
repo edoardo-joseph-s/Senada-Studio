@@ -32,9 +32,9 @@ void main() {
     expect(find.textContaining('Kode salah'), findsOneWidget);
     expect(admin.account, isNull);
 
+    // Enter langsung setelah mengetik, sebelum layarnya diperbarui.
     await tester.enterText(find.byType(TextField), temporaryCode);
-    await tester.pump();
-    await tester.tap(find.text('Verifikasi'));
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(admin.account?.role, PanelRole.admin);
     expect(find.text('Ringkasan'), findsWidgets);

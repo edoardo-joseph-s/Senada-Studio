@@ -1,6 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/order.dart';
+import '../models/studio.dart';
 import 'data/panel_accounts.dart';
+import 'data/panel_bookings.dart';
+import 'data/panel_log.dart';
 
 /// Bagian panel yang aksesnya diatur per peran.
 enum PanelArea {
@@ -168,11 +172,73 @@ class AdminState extends ChangeNotifier {
   PanelAccess access(PanelArea? area) =>
       _account?.role.access(area) ?? PanelAccess.none;
 
+  final bookings = sampleBookings();
+  late final refunds = sampleRefunds(bookings);
+  final payouts = samplePayouts();
+
+  /// Potongan Senada dari sewa studio, dalam persen.
+  int commissionPercent = 10;
+
+  PanelBooking? booking(String? code) =>
+      bookings.where((b) => b.code == code).firstOrNull;
+  PanelRefund? refundOf(PanelBooking booking) =>
+      refunds.where((r) => r.booking == booking).firstOrNull;
+  int refundCount(RefundStatus status) =>
+      refunds.where((r) => r.status == status).length;
+
+  /// Apakah ruangan masih kosong untuk satu sesi mulai [start].
+  bool isFree(
+    Studio studio,
+    String room,
+    DateTime start, {
+    PanelBooking? except,
+  }) {
+    final end = start.add(const Duration(hours: sessionHours));
+    return !bookings.any(
+      (b) =>
+          b != except &&
+          b.status.holdsSlot &&
+          b.studio.panelName == studio.panelName &&
+          b.room == room &&
+          b.start.isBefore(end) &&
+          start.isBefore(b.end),
+    );
+  }
+
+  void cancelBooking(
+    PanelBooking booking, {
+    String reason = '',
+    int refund = 0,
+  }) => act('Membatalkan booking', booking.code, () {
+    booking.status = OrderStatus.cancelled;
+    if (refund == 0) return;
+    refunds.insert(
+      0,
+      PanelRefund(
+        booking,
+        reason: reason,
+        amount: refund,
+        cancelledAt: now(),
+        due: addWorkdays(now(), 7),
+        status: RefundStatus.needsAccount,
+      ),
+    );
+  });
+
+  /// Tindakan terbaru dulu.
+  final log = sampleLog();
+
   /// Mengubah data lalu memperbarui semua halaman yang memakainya.
   void change(VoidCallback update) {
     update();
     notifyListeners();
   }
+
+  /// Seperti [change], tapi dicatat di Log Aktivitas.
+  void act(String text, String about, [VoidCallback? update]) => change(() {
+    update?.call();
+    log.insert(0, LogEntry(now(), _account!.name, text, about));
+  });
 }
 
 class AdminScope extends InheritedNotifier<AdminState> {

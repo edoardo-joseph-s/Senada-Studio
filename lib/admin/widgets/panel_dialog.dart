@@ -6,7 +6,8 @@ import 'panel_parts.dart';
 
 /// Pop-up panel. Mengembalikan `true` kalau tombol utamanya ditekan.
 /// [children] dibangun ulang setiap `update` dipanggil, dan tombol utama
-/// nonaktif selama [canConfirm] bernilai `false`.
+/// nonaktif selama [canConfirm] bernilai `false`. Kalau [onConfirm]
+/// mengembalikan `false`, pop-upnya tetap terbuka.
 Future<bool> showPanelDialog(
   BuildContext context, {
   required String title,
@@ -16,6 +17,7 @@ Future<bool> showPanelDialog(
   double width = 520,
   List<Widget> Function(BuildContext context, VoidCallback update)? children,
   bool Function()? canConfirm,
+  bool Function()? onConfirm,
 }) async {
   final result = await showDialog<bool>(
     context: context,
@@ -87,7 +89,13 @@ Future<bool> showPanelDialog(
                         PanelButton(
                           confirm,
                           onPressed: canConfirm?.call() ?? true
-                              ? () => Navigator.pop(context, true)
+                              ? () {
+                                  if (onConfirm?.call() ?? true) {
+                                    Navigator.pop(context, true);
+                                  } else {
+                                    setState(() {});
+                                  }
+                                }
                               : null,
                         ),
                       ],
