@@ -1,4 +1,4 @@
-package com.example.senada_studio
+package com.senadastudio.app
 
 import io.flutter.embedding.android.FlutterActivity
 
