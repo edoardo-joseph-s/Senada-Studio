@@ -5,20 +5,40 @@ import '../models/studio.dart';
 import '../state/app_state.dart';
 import '../widgets/app_tab_bar.dart';
 import '../widgets/overlays.dart';
+import 'legal_page.dart';
+import 'my_reviews_page.dart';
 import 'order_detail_page.dart';
 import 'payment_page.dart';
 import 'refund_page.dart';
 import 'schedule_page.dart';
 import 'studio_detail_page.dart';
+import 'support_page.dart';
 import 'ticket_page.dart';
 import 'write_review_page.dart';
 
 /// Tujuan yang dipakai banyak halaman.
 extension AppNavigation on BuildContext {
-  void openStudio(Studio studio) => push(StudioDetailPage(studio));
+  void openStudio(Studio studio) {
+    app.markViewed(studio);
+    push(StudioDetailPage(studio));
+  }
+
+  /// Kalau belum masuk, pindah ke tab Profil yang punya tombol Masuk.
+  bool _requireLogin() {
+    if (app.signedIn) return true;
+    app.selectTab(AppTab.profile);
+    Navigator.of(this).popUntil((route) => route.isFirst);
+    toast('Masuk dulu buat lanjut', icon: 'info');
+    return false;
+  }
+
+  void toggleSaved(Studio studio) {
+    if (_requireLogin()) app.toggleSaved(studio);
+  }
 
   /// [replace] dipakai dari halaman hasil, supaya kembali tidak ke sana lagi.
   void bookStudio(Studio studio, {bool replace = false}) {
+    if (!_requireLogin()) return;
     if (replace) {
       Navigator.of(this).pushReplacement(
         MaterialPageRoute<void>(builder: (_) => SchedulePage(studio)),
@@ -54,9 +74,11 @@ extension AppNavigation on BuildContext {
 
   void openOrder(Order order) => push(OrderDetailPage(order));
 
-  void openTerms() => comingSoon('Syarat & Ketentuan');
+  void openTerms() => push(const LegalPage.terms());
 
-  void openSupport() => comingSoon('Kirim Pertanyaan');
+  void openSupport({Order? order}) => push(SupportPage(order: order));
+
+  void openMyReviews() => push(const MyReviewsPage());
 
   void goHome() {
     app.selectTab(AppTab.home);

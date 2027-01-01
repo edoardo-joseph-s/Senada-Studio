@@ -58,9 +58,11 @@ Future<bool> showAppDialog(
   String? cancel,
   Widget? content,
   Widget? leading,
+  bool dismissible = true,
 }) async {
   final result = await showDialog<bool>(
     context: context,
+    barrierDismissible: dismissible,
     barrierColor: context.colors.overlay,
     builder: (context) {
       final colors = context.colors;

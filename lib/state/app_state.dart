@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../data/sample_orders.dart';
+import '../data/sample_profile.dart';
 import '../data/sample_studios.dart';
 import '../models/dates.dart';
 import '../models/order.dart';
@@ -28,6 +29,21 @@ class AppState extends ChangeNotifier {
 
   AppTab tab = AppTab.home;
   bool signedIn = true;
+  String name = 'Nama Pengguna';
+  final email = 'nama@email.com';
+  String phone = '0812-0000-0000';
+  String? photo;
+
+  /// Pemberitahuan S&K baru cukup muncul sekali selama aplikasi terbuka.
+  bool termsShown = false;
+
+  /// Promo mati dari awal, sisanya nyala.
+  final mutedNotifications = {'Promo'};
+  final supportMessages = <({String text, DateTime at})>[];
+  late final viewed = sampleViewed(now());
+
+  /// Ulasan dari pesanan lama yang tidak ada lagi di [orders].
+  final pastReviews = [...samplePastReviews];
 
   /// Tab Riwayat yang terbuka di Pesanan Saya.
   bool showHistory = false;
@@ -65,6 +81,39 @@ class AppState extends ChangeNotifier {
   /// begitu sudah dibuat.
   void signIn() {
     signedIn = true;
+    notifyListeners();
+  }
+
+  void signOut() {
+    signedIn = false;
+    notifyListeners();
+  }
+
+  void updateProfile({required String name, required String phone}) {
+    this.name = name;
+    this.phone = phone;
+    notifyListeners();
+  }
+
+  void setPhoto(String? value) {
+    photo = value;
+    notifyListeners();
+  }
+
+  void toggleNotification(String setting) {
+    if (!mutedNotifications.remove(setting)) mutedNotifications.add(setting);
+    notifyListeners();
+  }
+
+  void sendSupportMessage(String text) {
+    supportMessages.add((text: text, at: now()));
+    notifyListeners();
+  }
+
+  void markViewed(Studio studio) {
+    viewed
+      ..removeWhere((v) => v.studio.title == studio.title)
+      ..insert(0, (studio: studio, at: now()));
     notifyListeners();
   }
 
