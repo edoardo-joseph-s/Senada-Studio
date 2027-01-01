@@ -671,9 +671,11 @@ class PanelSelect extends StatelessWidget {
     super.key,
     required this.selected,
     required this.onSelected,
+    this.error,
   });
 
   final String label;
+  final String? error;
   final List<String> options;
   final String selected;
   final ValueChanged<String> onSelected;
@@ -688,6 +690,7 @@ class PanelSelect extends StatelessWidget {
         label: label,
         hint: '',
         value: selected,
+        error: error,
         trailingIcon: 'chevron_down_small',
         radius: AppRadius.field,
         onTap: open,

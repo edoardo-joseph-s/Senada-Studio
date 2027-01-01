@@ -7,16 +7,16 @@ import '../widgets/app_page.dart';
 class LegalPage extends StatelessWidget {
   const LegalPage.terms({super.key})
     : title = 'Syarat & Ketentuan',
-      sections = _terms;
+      sections = termsText;
 
   const LegalPage.privacy({super.key})
     : title = 'Kebijakan Privasi',
-      sections = _privacy;
+      sections = privacyText;
 
   final String title;
   final Map<String, String> sections;
 
-  static const _terms = {
+  static const termsText = {
     'Booking dan pembayaran':
         'Pembayaran pakai QRIS dan harus selesai dalam 5 menit. Booking aktif '
         'setelah pembayaran berhasil.',
@@ -33,7 +33,7 @@ class LegalPage extends StatelessWidget {
         'boleh di luar ruangan. Kerusakan karena kelalaian ditanggung penyewa.',
   };
 
-  static const _privacy = {
+  static const privacyText = {
     'Data yang disimpan':
         'Nama, email, nomor HP, riwayat pesanan, ulasan, dan rekening refund '
         'kamu.',

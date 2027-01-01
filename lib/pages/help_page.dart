@@ -10,14 +10,9 @@ import 'navigation.dart';
 class HelpPage extends StatefulWidget {
   const HelpPage({super.key});
 
-  @override
-  State<HelpPage> createState() => _HelpPageState();
-}
-
-class _HelpPageState extends State<HelpPage> {
   /// Di design cuma jawaban pertama yang ada isinya. Sisanya disusun dari
   /// aturan di halaman lain.
-  static const _questions = {
+  static const questions = {
     'Gimana cara booking studio?':
         'Pilih studio, tanggal, dan jam, terus bayar pakai QRIS. E-Ticket '
         'muncul setelah pembayaran berhasil.',
@@ -33,6 +28,11 @@ class _HelpPageState extends State<HelpPage> {
     'Boleh datang telat?': 'Boleh, maksimal 15 menit dari jam mulai.',
   };
 
+  @override
+  State<HelpPage> createState() => _HelpPageState();
+}
+
+class _HelpPageState extends State<HelpPage> {
   int? _open = 0;
 
   @override
@@ -51,7 +51,7 @@ class _HelpPageState extends State<HelpPage> {
             ),
             const SizedBox(height: AppSpace.xs),
             for (final (index, MapEntry(key: question, value: answer))
-                in _questions.entries.indexed) ...[
+                in HelpPage.questions.entries.indexed) ...[
               if (index > 0) const Divider(),
               _question(context, index, question, answer),
             ],

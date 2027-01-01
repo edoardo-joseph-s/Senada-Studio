@@ -4,6 +4,7 @@ import '../models/order.dart';
 import '../models/studio.dart';
 import 'data/panel_accounts.dart';
 import 'data/panel_bookings.dart';
+import 'data/panel_content.dart';
 import 'data/panel_log.dart';
 import 'data/panel_partners.dart';
 
@@ -178,6 +179,23 @@ class AdminState extends ChangeNotifier {
   final payouts = samplePayouts();
 
   final studios = sampleStudios();
+  final banners = sampleBanners();
+  final autoNotices = sampleAutoNotices();
+  final promos = samplePromos();
+  final faqs = sampleFaqs();
+  final policies = samplePolicies();
+  final areas = sampleAreas();
+  final categories = sampleOptions([
+    'Rehearsal',
+    'Recording',
+    'Podcast',
+    'Mixing',
+  ]);
+  final roomTypes = sampleOptions(['Regular', 'Deluxe', 'VIP']);
+  final facilities = sampleOptions(['AC', 'Wi-Fi', 'Parkir', 'Operator']);
+
+  int studiosIn(String area) =>
+      studios.where((s) => s.info.city.startsWith(area)).length;
   final applications = sampleApplications();
   late final users = sampleUsers(bookings);
   final reviews = sampleReviews();

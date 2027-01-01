@@ -19,7 +19,6 @@ class SwitchRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     return MergeSemantics(
       child: InkWell(
         onTap: () => onChanged(!value),
@@ -29,21 +28,47 @@ class SwitchRow extends StatelessWidget {
             spacing: AppSpace.md,
             children: [
               Expanded(child: TitleText(title, text)),
-              SizedBox(
-                height: 44,
-                child: Switch(
-                  value: value,
-                  onChanged: onChanged,
-                  activeTrackColor: colors.accent,
-                  activeThumbColor: colors.background,
-                  inactiveTrackColor: colors.background,
-                  inactiveThumbColor: colors.textSecondary,
-                  trackOutlineColor: WidgetStatePropertyAll(
-                    value ? colors.accent : colors.borderStrong,
-                  ),
-                ),
-              ),
+              AppSwitch(value: value, onChanged: onChanged),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class AppSwitch extends StatelessWidget {
+  const AppSwitch({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.label,
+  });
+
+  final bool value;
+
+  /// `null` berarti tidak bisa diubah.
+  final ValueChanged<bool>? onChanged;
+
+  /// Nama untuk pembaca layar kalau tidak ada teks di sebelahnya.
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Semantics(
+      label: label,
+      child: SizedBox(
+        height: 44,
+        child: Switch(
+          value: value,
+          onChanged: onChanged,
+          activeTrackColor: colors.accent,
+          activeThumbColor: colors.background,
+          inactiveTrackColor: colors.background,
+          inactiveThumbColor: colors.textSecondary,
+          trackOutlineColor: WidgetStatePropertyAll(
+            value ? colors.accent : colors.borderStrong,
           ),
         ),
       ),
