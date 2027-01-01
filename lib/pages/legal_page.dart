@@ -55,6 +55,7 @@ class LegalPage extends StatelessWidget {
     final colors = context.colors;
     return AppPage(
       title: title,
+      padding: AppPage.listPadding,
       children: [
         Container(
           padding: const EdgeInsets.symmetric(

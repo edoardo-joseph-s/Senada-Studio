@@ -56,17 +56,16 @@ class _SearchResultsPageState extends State<SearchResultsPage> {
         if (snapshot.hasError) {
           return AppPage(
             title: 'Hasil Pencarian',
-            children: [
-              EmptyState(
-                icon: 'warning',
-                title: 'Daftar belum bisa dimuat',
-                message: 'Cek koneksi internetmu, lalu coba lagi.',
-                action: 'Coba Lagi',
-                onAction: () => setState(() {
-                  _studios = widget.fetch();
-                }),
-              ),
-            ],
+            empty: EmptyState(
+              icon: 'warning',
+              title: 'Daftar belum bisa dimuat',
+              message: 'Cek koneksi internetmu, lalu coba lagi.',
+              action: 'Coba Lagi',
+              onAction: () => setState(() {
+                _studios = widget.fetch();
+              }),
+            ),
+            children: const [],
           );
         }
         return _results(context, snapshot.data!);
@@ -90,29 +89,89 @@ class _SearchResultsPageState extends State<SearchResultsPage> {
               ),
             ),
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.only(top: AppSpace.sm, bottom: 40),
-                children: [
-                  HorizontalList(
-                    gap: AppSpace.sm,
-                    children: [
-                      for (final category in studioCategories)
-                        AppChip(
-                          label: category,
-                          selected: category == _filter.category,
-                          onTap: () => setState(
-                            () =>
-                                _filter = _filter.copyWith(category: category),
-                          ),
+              child: CustomScrollView(
+                slivers: [
+                  SliverPadding(
+                    padding: EdgeInsets.only(
+                      top: AppSpace.sm,
+                      bottom:
+                          AppSpace.md + MediaQuery.paddingOf(context).bottom,
+                    ),
+                    sliver: SliverList.list(
+                      children: [
+                        HorizontalList(
+                          gap: AppSpace.sm,
+                          children: [
+                            for (final category in studioCategories)
+                              AppChip(
+                                label: category,
+                                selected: category == _filter.category,
+                                onTap: () => setState(
+                                  () => _filter = _filter.copyWith(
+                                    category: category,
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
-                    ],
+                        if (results.isNotEmpty) ...[
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpace.screen,
+                              vertical: AppSpace.sm,
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '${results.length} studio ditemukan',
+                                    style: AppText.label.copyWith(
+                                      color: colors.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                InkWell(
+                                  onTap: () => _openFilter(studios),
+                                  child: SizedBox(
+                                    height: 44,
+                                    child: Row(
+                                      spacing: AppSpace.xs,
+                                      children: [
+                                        Text(
+                                          _filter.sort.label,
+                                          style: AppText.label.copyWith(
+                                            color: colors.textPrimary,
+                                          ),
+                                        ),
+                                        AppIcon(
+                                          'chevron_down_small',
+                                          color: colors.textPrimary,
+                                          size: 16,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          for (final studio in results)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                AppSpace.screen,
+                                0,
+                                AppSpace.screen,
+                                AppSpace.md,
+                              ),
+                              child: StudioCard(studio: studio, detailed: true),
+                            ),
+                        ],
+                      ],
+                    ),
                   ),
                   if (results.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpace.screen,
-                      ),
-                      child: EmptyState(
+                    SliverEmpty(
+                      EmptyState(
                         icon: 'search',
                         title: 'Studio nggak ketemu',
                         message:
@@ -122,59 +181,7 @@ class _SearchResultsPageState extends State<SearchResultsPage> {
                         onAction: () =>
                             setState(() => _filter = const SearchFilter()),
                       ),
-                    )
-                  else ...[
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpace.screen,
-                        vertical: AppSpace.xs,
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              '${results.length} studio ditemukan',
-                              style: AppText.label.copyWith(
-                                color: colors.textPrimary,
-                              ),
-                            ),
-                          ),
-                          InkWell(
-                            onTap: () => _openFilter(studios),
-                            child: SizedBox(
-                              height: 44,
-                              child: Row(
-                                spacing: AppSpace.xs,
-                                children: [
-                                  Text(
-                                    _filter.sort.label,
-                                    style: AppText.label.copyWith(
-                                      color: colors.textPrimary,
-                                    ),
-                                  ),
-                                  AppIcon(
-                                    'chevron_down_small',
-                                    color: colors.textPrimary,
-                                    size: 16,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
                     ),
-                    for (final studio in results)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          AppSpace.screen,
-                          0,
-                          AppSpace.screen,
-                          AppSpace.md,
-                        ),
-                        child: StudioCard(studio: studio, detailed: true),
-                      ),
-                  ],
                 ],
               ),
             ),

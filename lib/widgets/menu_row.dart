@@ -12,6 +12,7 @@ class MenuRow extends StatelessWidget {
     required this.onTap,
     this.detail,
     this.showArrow = true,
+    this.dense = false,
   });
 
   final String icon;
@@ -20,28 +21,38 @@ class MenuRow extends StatelessWidget {
   final VoidCallback onTap;
   final bool showArrow;
 
+  /// Tinggi 52 untuk pilihan di lembar bawah, biasanya 56.
+  final bool dense;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     return InkWell(
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppSpace.lg),
+      child: Container(
+        constraints: BoxConstraints(minHeight: dense ? 52 : 56),
+        padding: const EdgeInsets.symmetric(vertical: AppSpace.md),
         child: Row(
           spacing: AppSpace.md,
           children: [
             AppIcon(icon, color: colors.textPrimary),
             Expanded(
-              child: Text(
-                label,
-                style: AppText.label.copyWith(color: colors.textPrimary),
+              child: Wrap(
+                spacing: AppSpace.md,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    label,
+                    style: AppText.label.copyWith(color: colors.textPrimary),
+                  ),
+                  if (detail != null)
+                    Text(
+                      detail!,
+                      style: AppText.body.copyWith(color: colors.textSecondary),
+                    ),
+                ],
               ),
             ),
-            if (detail != null)
-              Text(
-                detail!,
-                style: AppText.body.copyWith(color: colors.textSecondary),
-              ),
             if (showArrow)
               AppIcon('chevron_right', color: colors.textSecondary),
           ],

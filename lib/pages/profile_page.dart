@@ -39,10 +39,19 @@ class ProfilePage extends StatelessWidget {
       title: 'Profil',
       showBack: false,
       headerLine: true,
-      padding: const EdgeInsets.all(AppSpace.screen),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.screen,
+        vertical: AppSpace.xl,
+      ),
       children: [
-        _account(context, app),
-        if (!app.signedIn) AppButton('Masuk', onPressed: app.signIn),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpace.lg,
+          children: [
+            _account(context, app),
+            if (!app.signedIn) AppButton('Masuk', onPressed: app.signIn),
+          ],
+        ),
         if (app.signedIn) ...[
           SettingsGroup('Aktivitas', bold: true, [
             row(

@@ -136,7 +136,12 @@ Future<T?> showAppSheet<T>(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(AppSpace.screen, 12, 12, 0),
+          padding: EdgeInsets.fromLTRB(
+            AppSpace.screen,
+            AppSpace.md,
+            AppSpace.md,
+            largeTitle ? AppSpace.xs : 0,
+          ),
           child: Row(
             children: [
               Expanded(
@@ -229,26 +234,47 @@ class EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 120),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpace.lg,
-        children: [
-          Center(
-            child: CircleAvatar(
-              radius: 36,
-              backgroundColor: colors.surface,
-              child: AppIcon(icon, color: colors.textPrimary),
-            ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpace.lg,
+      children: [
+        Center(
+          child: CircleAvatar(
+            radius: 36,
+            backgroundColor: colors.surface,
+            child: AppIcon(icon, color: colors.textPrimary),
           ),
-          MessageText(title: title, message: message),
-          if (action != null)
-            Padding(
-              padding: const EdgeInsets.only(top: AppSpace.sm),
-              child: AppButton(action!, onPressed: onAction),
-            ),
-        ],
+        ),
+        MessageText(title: title, message: message),
+        if (action != null)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpace.sm),
+            child: AppButton(action!, onPressed: onAction),
+          ),
+      ],
+    );
+  }
+}
+
+/// [EmptyState] di tengah sisa layar, sedikit naik supaya terlihat pas.
+class SliverEmpty extends StatelessWidget {
+  const SliverEmpty(this.state, {super.key});
+
+  final EmptyState state;
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverFillRemaining(
+      hasScrollBody: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.screen,
+          0,
+          AppSpace.screen,
+          2 * AppSpace.xxl + AppSpace.xl,
+        ),
+        child: Center(child: state),
       ),
     );
   }

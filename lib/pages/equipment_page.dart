@@ -17,6 +17,7 @@ class EquipmentPage extends StatelessWidget {
     return AppPage(
       title: 'Alat di Ruangan',
       subtitle: studio.title,
+      padding: AppPage.listPadding,
       children: [
         for (final MapEntry(key: group, value: items)
             in SampleDetails.equipment.entries)
@@ -27,6 +28,7 @@ class EquipmentPage extends StatelessWidget {
                 group,
                 style: AppText.title.copyWith(color: colors.textPrimary),
               ),
+              const SizedBox(height: AppSpace.md),
               for (final (index, (icon, name, detail, count))
                   in items.indexed) ...[
                 if (index > 0) const Divider(),

@@ -65,7 +65,20 @@ class OrderDetailPage extends StatelessWidget {
       children: [
         _code(context),
         _studio(context),
-        PriceCard(order.pricing, extra: _payment(context)),
+        PriceCard(
+          order.pricing,
+          extra: _payment(context),
+          // shortcut: belum membuat berkas struk, perlu API atau plugin PDF.
+          footer: order.paidAt == null
+              ? null
+              : AppButton(
+                  'Unduh Struk',
+                  icon: 'download',
+                  iconSize: 20,
+                  style: AppButtonStyle.text,
+                  onPressed: () => context.toast('Struk tersimpan di ponsel'),
+                ),
+        ),
         ?policy,
         if (order.status == OrderStatus.unpaid)
           AppButton.outline(
@@ -157,7 +170,7 @@ class OrderDetailPage extends StatelessWidget {
             'Detail Studio & Lokasi',
             style: AppText.subtitle.copyWith(color: colors.textPrimary),
           ),
-          SessionInfo(order, showHours: true),
+          SessionInfo(order, showHours: true, spacing: AppSpace.xs),
           const Divider(),
           Row(
             spacing: AppSpace.md,
@@ -204,18 +217,8 @@ class OrderDetailPage extends StatelessWidget {
           order.payBefore!,
           builder: (_, left) => row('Sisa Waktu', left),
         ),
-      if (order.paidAt case final paidAt?) ...[
+      if (order.paidAt case final paidAt?)
         row('Waktu Pembayaran', '${paidAt.dateLabel}, ${paidAt.timeLabel}'),
-        const Divider(),
-        // shortcut: belum membuat berkas struk, perlu API atau plugin PDF.
-        AppButton(
-          'Unduh Struk',
-          icon: 'download',
-          iconSize: 20,
-          style: AppButtonStyle.text,
-          onPressed: () => context.toast('Struk tersimpan di ponsel'),
-        ),
-      ],
     ];
   }
 
@@ -322,6 +325,7 @@ Future<void> showContactSheet(BuildContext context) async {
               label: name,
               detail: '0812-xxxx-xxxx',
               showArrow: false,
+              dense: true,
               onTap: () => Navigator.pop(context, name),
             ),
         ],

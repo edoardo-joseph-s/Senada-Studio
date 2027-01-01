@@ -29,15 +29,18 @@ class SwitchRow extends StatelessWidget {
             spacing: AppSpace.md,
             children: [
               Expanded(child: TitleText(title, text)),
-              Switch(
-                value: value,
-                onChanged: onChanged,
-                activeTrackColor: colors.accent,
-                activeThumbColor: colors.background,
-                inactiveTrackColor: colors.background,
-                inactiveThumbColor: colors.textSecondary,
-                trackOutlineColor: WidgetStatePropertyAll(
-                  value ? colors.accent : colors.borderStrong,
+              SizedBox(
+                height: 44,
+                child: Switch(
+                  value: value,
+                  onChanged: onChanged,
+                  activeTrackColor: colors.accent,
+                  activeThumbColor: colors.background,
+                  inactiveTrackColor: colors.background,
+                  inactiveThumbColor: colors.textSecondary,
+                  trackOutlineColor: WidgetStatePropertyAll(
+                    value ? colors.accent : colors.borderStrong,
+                  ),
                 ),
               ),
             ],

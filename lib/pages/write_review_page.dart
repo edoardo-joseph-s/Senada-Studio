@@ -77,13 +77,13 @@ class _WriteReviewPageState extends State<WriteReviewPage> {
         onPressed: _stars == 0 ? null : _submit,
       ),
       children: [
-        AppCard(child: SessionInfo(widget.order)),
+        AppCard(child: SessionInfo(widget.order, spacing: AppSpace.xs)),
         Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           spacing: AppSpace.sm,
           children: [
             Text(
               'Gimana pengalaman kamu?',
+              textAlign: TextAlign.center,
               style: AppText.title.copyWith(color: colors.textPrimary),
             ),
             Row(
@@ -122,20 +122,19 @@ class _WriteReviewPageState extends State<WriteReviewPage> {
           maxLength: 500,
         ),
         Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: AppSpace.sm,
           children: [
-            Row(
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpace.sm,
               children: [
-                Expanded(
-                  child: Text(
-                    'Tambah foto',
-                    style: AppText.subtitle.copyWith(color: colors.textPrimary),
-                  ),
+                Text(
+                  'Tambah foto',
+                  style: AppText.subtitle.copyWith(color: colors.textPrimary),
                 ),
-                Flexible(
-                  child: Text('Opsional, maksimal $_maxPhotos', style: caption),
-                ),
+                Text('Opsional, maksimal $_maxPhotos', style: caption),
               ],
             ),
             Wrap(

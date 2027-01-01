@@ -207,27 +207,35 @@ class _RefundPageState extends State<RefundPage> {
         MergeSemantics(
           child: InkWell(
             onTap: () => setState(() => _agreed = !_agreed),
-            child: Row(
-              spacing: AppSpace.sm,
-              children: [
-                Checkbox(
-                  value: _agreed,
-                  onChanged: (value) => setState(() => _agreed = value!),
-                  activeColor: colors.accent,
-                  checkColor: colors.background,
-                  side: BorderSide(color: colors.borderStrong),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppSpace.xs),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpace.md),
+              child: Row(
+                spacing: AppSpace.md,
+                children: [
+                  SizedBox.square(
+                    dimension: 20,
+                    child: Checkbox(
+                      value: _agreed,
+                      onChanged: (value) => setState(() => _agreed = value!),
+                      activeColor: colors.accent,
+                      checkColor: colors.background,
+                      side: BorderSide(color: colors.borderStrong),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppSpace.xs),
+                      ),
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: Text(
-                    'Data rekening sudah benar. Kalau salah, refund bisa gagal '
-                    'terkirim.',
-                    style: AppText.caption.copyWith(color: colors.textPrimary),
+                  Expanded(
+                    child: Text(
+                      'Data rekening sudah benar. Kalau salah, refund bisa gagal '
+                      'terkirim.',
+                      style: AppText.caption.copyWith(
+                        color: colors.textPrimary,
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

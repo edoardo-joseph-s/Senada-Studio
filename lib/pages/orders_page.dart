@@ -21,56 +21,59 @@ class OrdersPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = context.app;
+    final orders = _orders(app);
     return AppPage(
       title: 'Pesanan Saya',
       showBack: false,
       headerLine: true,
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.screen,
-        AppSpace.lg,
-        AppSpace.screen,
-        AppSpace.xl,
-      ),
+      padding: AppPage.listPadding,
+      empty: !app.signedIn
+          ? EmptyState(
+              icon: 'profile',
+              title: 'Kamu belum masuk',
+              message: 'Masuk buat lihat pesanan dan e-ticket kamu.',
+              action: 'Masuk',
+              onAction: app.signIn,
+            )
+          : orders.isEmpty
+          ? EmptyState(
+              icon: app.showHistory ? 'clock' : 'calendar',
+              title: app.showHistory
+                  ? 'Belum ada riwayat'
+                  : 'Belum ada pesanan',
+              message: app.showHistory
+                  ? 'Sesi yang sudah selesai bakal muncul di sini.'
+                  : 'Booking studio kamu bakal muncul di sini.',
+              action: 'Cari Studio',
+              onAction: context.goHome,
+            )
+          : null,
       children: [
-        if (!app.signedIn)
-          EmptyState(
-            icon: 'profile',
-            title: 'Kamu belum masuk',
-            message: 'Masuk buat lihat pesanan dan e-ticket kamu.',
-            action: 'Masuk',
-            onAction: app.signIn,
-          )
-        else ...[
+        if (app.signedIn) ...[
           _Tabs(history: app.showHistory),
-          ..._sections(context, app),
+          ..._sections(context, app, orders),
         ],
       ],
     );
   }
 
-  List<Widget> _sections(BuildContext context, AppState app) {
+  List<Order> _orders(AppState app) {
     bool isOngoing(Order order) => const {
       OrderStatus.unpaid,
       OrderStatus.checking,
       OrderStatus.active,
     }.contains(order.status);
-    final orders = [
+    return [
       for (final order in app.orders)
         if (isOngoing(order) != app.showHistory) order,
     ]..sort((a, b) => a.start.compareTo(b.start));
-    if (orders.isEmpty) {
-      return [
-        EmptyState(
-          icon: app.showHistory ? 'clock' : 'calendar',
-          title: app.showHistory ? 'Belum ada riwayat' : 'Belum ada pesanan',
-          message: app.showHistory
-              ? 'Sesi yang sudah selesai bakal muncul di sini.'
-              : 'Booking studio kamu bakal muncul di sini.',
-          action: 'Cari Studio',
-          onAction: context.goHome,
-        ),
-      ];
-    }
+  }
+
+  List<Widget> _sections(
+    BuildContext context,
+    AppState app,
+    List<Order> orders,
+  ) {
     final groups = <String, List<Order>>{};
     for (final order in app.showHistory ? orders.reversed : orders) {
       final title = app.showHistory
@@ -189,16 +192,17 @@ class _OrderCard extends StatelessWidget {
           ),
           SessionInfo(order),
           const Divider(),
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: AppSpace.sm,
+            runSpacing: AppSpace.sm,
             children: [
-              Expanded(
-                child: Text(
-                  rupiah(order.pricing.total),
-                  style: AppText.subtitle.copyWith(color: colors.accent),
-                ),
+              Text(
+                rupiah(order.pricing.total),
+                style: AppText.subtitle.copyWith(color: colors.accent),
               ),
-              Flexible(flex: 2, child: OrderActionButton(order, inList: true)),
+              OrderActionButton(order, inList: true),
             ],
           ),
         ],
@@ -209,10 +213,16 @@ class _OrderCard extends StatelessWidget {
 
 /// Foto, nama studio, jadwal, dan ruangan.
 class SessionInfo extends StatelessWidget {
-  const SessionInfo(this.order, {super.key, this.showHours = false});
+  const SessionInfo(
+    this.order, {
+    super.key,
+    this.showHours = false,
+    this.spacing = AppSpace.xxs,
+  });
 
   final Order order;
   final bool showHours;
+  final double spacing;
 
   @override
   Widget build(BuildContext context) {
@@ -225,7 +235,7 @@ class SessionInfo extends StatelessWidget {
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: AppSpace.xxs,
+            spacing: spacing,
             children: [
               Text(
                 order.studio.title,

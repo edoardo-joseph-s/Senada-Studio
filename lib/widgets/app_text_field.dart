@@ -88,7 +88,7 @@ class AppTextField extends StatelessWidget {
               child: Padding(
                 padding: EdgeInsets.symmetric(
                   horizontal: AppSpace.lg,
-                  vertical: lines > 1 ? AppSpace.lg : AppSpace.md,
+                  vertical: filled ? AppSpace.md : AppSpace.lg,
                 ),
                 child: Row(
                   spacing: AppSpace.md,

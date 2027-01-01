@@ -73,6 +73,7 @@ class _LocationListState extends State<_LocationList> {
       spacing: AppSpace.lg,
       children: [
         Column(
+          spacing: AppSpace.xs,
           children: [
             SearchField(
               hint: 'Cari area atau kota',
@@ -82,6 +83,7 @@ class _LocationListState extends State<_LocationList> {
               icon: 'location',
               label: 'Pakai lokasi sekarang',
               showArrow: false,
+              dense: true,
               onTap: () async {
                 if (await askLocation(context) && mounted) {
                   _select('Jakarta Barat');
