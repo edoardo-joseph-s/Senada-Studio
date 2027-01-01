@@ -101,6 +101,7 @@ abstract final class AppSpace {
   /// Jarak kiri-kanan layar.
   static const double screen = 20;
   static const double xl = 24;
+  static const double xxl = 32;
 }
 
 abstract final class AppRadius {

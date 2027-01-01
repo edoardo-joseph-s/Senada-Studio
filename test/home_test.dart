@@ -1,23 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:senada_studio/data/sample_studios.dart';
-import 'package:senada_studio/main.dart';
-import 'package:senada_studio/state/app_state.dart';
+import 'package:senada_studio/pages/main_page.dart';
 
-Future<void> pumpHome(
-  WidgetTester tester, {
-  Size size = const Size(390, 844),
-  double textScale = 1,
-  ThemeMode themeMode = ThemeMode.light,
-}) async {
-  tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = size;
-  tester.platformDispatcher.textScaleFactorTestValue = textScale;
-  addTearDown(tester.view.reset);
-  addTearDown(tester.platformDispatcher.clearAllTestValues);
-  await tester.pumpWidget(SenadaApp(state: AppState(), themeMode: themeMode));
-  await tester.pump();
-}
+import 'helpers.dart';
 
 void main() {
   test('harga diformat dengan titik ribuan', () {
@@ -26,7 +12,7 @@ void main() {
   });
 
   testWidgets('menampilkan semua bagian Home', (tester) async {
-    await pumpHome(tester);
+    await pumpPage(tester, const MainPage());
     for (final text in [
       'Jakarta Barat',
       'Masih ada slot malam ini',
@@ -42,7 +28,7 @@ void main() {
   });
 
   testWidgets('tombol simpan bisa dinyalakan dan dimatikan', (tester) async {
-    await pumpHome(tester);
+    await pumpPage(tester, const MainPage());
     final button = find.bySemanticsLabel('Simpan Gema Studio ke Favorit');
     bool? isSaved() => tester
         .widgetList<Semantics>(
@@ -66,23 +52,14 @@ void main() {
     expect(isSaved(), isFalse);
   });
 
-  testWidgets('tab yang belum ada memberi tahu user', (tester) async {
-    await pumpHome(tester);
+  testWidgets('tab Profil terbuka', (tester) async {
+    await pumpPage(tester, const MainPage());
     await tester.tap(find.text('Profil'));
     await tester.pump();
-    expect(find.text('Halaman Profil belum tersedia'), findsOneWidget);
+    expect(find.text('Versi 1.0.0'), findsOneWidget);
   });
 
-  // Overflow melempar error, jadi cukup dirender.
-  for (final (width, scale) in [(320.0, 1.0), (360.0, 1.3), (430.0, 1.0)]) {
-    testWidgets('muat di lebar $width, teks x$scale', (tester) async {
-      await pumpHome(tester, size: Size(width, 800), textScale: scale);
-      expect(tester.takeException(), isNull);
-    });
-  }
-
-  testWidgets('mode gelap', (tester) async {
-    await pumpHome(tester, themeMode: ThemeMode.dark);
-    expect(tester.takeException(), isNull);
+  testWidgets('muat di semua ukuran layar', (tester) async {
+    await expectFits(tester, const MainPage());
   });
 }

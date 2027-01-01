@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/studio.dart';
+import '../pages/navigation.dart';
 import '../theme/app_theme.dart';
 import 'app_icon.dart';
 import 'bookmark_button.dart';
@@ -12,21 +13,20 @@ class StudioCard extends StatelessWidget {
   const StudioCard({
     super.key,
     required this.studio,
-    required this.saved,
-    required this.onTap,
-    required this.onToggleSaved,
     this.featured = false,
+    this.detailed = false,
   });
 
   final Studio studio;
-  final bool saved;
-  final VoidCallback onTap;
-  final VoidCallback onToggleSaved;
   final bool featured;
+
+  /// Kartu lebar di Hasil Pencarian: lokasi, fasilitas, dan status.
+  final bool detailed;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final wide = featured || detailed;
     final caption = AppText.caption.copyWith(color: colors.textSecondary);
     return Material(
       color: colors.background,
@@ -36,7 +36,7 @@ class StudioCard extends StatelessWidget {
         side: BorderSide(color: colors.border),
       ),
       child: InkWell(
-        onTap: onTap,
+        onTap: () => context.openStudio(studio),
         child: Padding(
           padding: const EdgeInsets.all(1),
           child: Column(
@@ -70,12 +70,7 @@ class StudioCard extends StatelessWidget {
                     Positioned(
                       right: 0,
                       top: 0,
-                      child: BookmarkButton(
-                        saved: saved,
-                        onPressed: onToggleSaved,
-                        studioName: studio.name,
-                        onPhoto: true,
-                      ),
+                      child: BookmarkButton(studio, onPhoto: true),
                     ),
                   ],
                 ),
@@ -102,13 +97,13 @@ class StudioCard extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            RatingLabel(studio),
+                            RatingLabel(studio, showCount: wide),
                           ],
                         ),
                         Row(
                           spacing: AppSpace.xs,
                           children: [
-                            if (featured)
+                            if (wide)
                               AppIcon(
                                 'location',
                                 color: colors.textSecondary,
@@ -130,9 +125,8 @@ class StudioCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                    if (featured)
-                      _Facilities(capacity: studio.capacity)
-                    else
+                    if (wide) _Facilities(studio),
+                    if (!featured)
                       Wrap(
                         spacing: AppSpace.sm,
                         runSpacing: AppSpace.sm,
@@ -140,7 +134,7 @@ class StudioCard extends StatelessWidget {
                           for (final slot in studio.slots) _SlotTag(slot),
                         ],
                       ),
-                    if (featured)
+                    if (wide)
                       Padding(
                         padding: const EdgeInsets.only(top: AppSpace.xs),
                         child: ColoredBox(
@@ -169,11 +163,15 @@ class StudioCard extends StatelessWidget {
                             ],
                           ),
                         ),
-                        if (featured)
+                        if (wide)
                           Text(
-                            'Tersedia',
+                            studio.slots.isEmpty
+                                ? 'Penuh hari ini'
+                                : 'Tersedia',
                             style: AppText.label.copyWith(
-                              color: colors.success,
+                              color: studio.slots.isEmpty
+                                  ? colors.textSecondary
+                                  : colors.success,
                             ),
                           ),
                       ],
@@ -247,9 +245,9 @@ class _SlotTag extends StatelessWidget {
 }
 
 class _Facilities extends StatelessWidget {
-  const _Facilities({required this.capacity});
+  const _Facilities(this.studio);
 
-  final int capacity;
+  final Studio studio;
 
   @override
   Widget build(BuildContext context) {
@@ -263,7 +261,7 @@ class _Facilities extends StatelessWidget {
             children: [
               AppIcon('people', color: color, size: 16),
               Text(
-                '$capacity orang',
+                studio.capacityLabel,
                 style: AppText.caption.copyWith(color: color),
               ),
             ],
@@ -274,10 +272,11 @@ class _Facilities extends StatelessWidget {
           ('wifi', 'Wi-Fi'),
           ('parking', 'Parkir'),
         ])
-          Semantics(
-            label: label,
-            child: AppIcon(icon, color: color, size: 16),
-          ),
+          if (studio.facilities.contains(label))
+            Semantics(
+              label: label,
+              child: AppIcon(icon, color: color, size: 16),
+            ),
       ],
     );
   }

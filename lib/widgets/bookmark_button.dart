@@ -1,33 +1,29 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/studio.dart';
+import '../pages/navigation.dart';
+import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import 'app_icon.dart';
 
 /// Tombol simpan ke Favorit. [onPhoto] memberi isi putih supaya terbaca di
 /// atas foto.
 class BookmarkButton extends StatelessWidget {
-  const BookmarkButton({
-    super.key,
-    required this.saved,
-    required this.onPressed,
-    required this.studioName,
-    this.onPhoto = false,
-  });
+  const BookmarkButton(this.studio, {super.key, this.onPhoto = false});
 
-  final bool saved;
-  final VoidCallback onPressed;
-  final String studioName;
+  final Studio studio;
   final bool onPhoto;
 
   @override
   Widget build(BuildContext context) {
+    final saved = context.app.saved.contains(studio);
     final color = onPhoto ? AppColors.alwaysDark : context.colors.textPrimary;
     return Semantics(
       button: true,
       toggled: saved,
-      label: 'Simpan $studioName ke Favorit',
+      label: 'Simpan ${studio.name} ke Favorit',
       child: InkResponse(
-        onTap: onPressed,
+        onTap: () => context.toggleSaved(studio),
         radius: 22,
         child: SizedBox.square(
           dimension: 44,
@@ -38,12 +34,18 @@ class BookmarkButton extends StatelessWidget {
                 : const Alignment(1, 0),
             child: Stack(
               children: [
-                if (onPhoto && !saved)
-                  const AppIcon(
+                // Di atas foto: putih artinya belum disimpan, aksen artinya sudah.
+                if (onPhoto)
+                  AppIcon(
                     'bookmark_filled',
-                    color: AppColors.alwaysLight,
+                    color: saved
+                        ? context.colors.accent
+                        : AppColors.alwaysLight,
                   ),
-                AppIcon(saved ? 'bookmark_filled' : 'bookmark', color: color),
+                AppIcon(
+                  saved && !onPhoto ? 'bookmark_filled' : 'bookmark',
+                  color: color,
+                ),
               ],
             ),
           ),

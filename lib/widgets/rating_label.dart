@@ -5,9 +5,10 @@ import '../theme/app_theme.dart';
 import 'app_icon.dart';
 
 class RatingLabel extends StatelessWidget {
-  const RatingLabel(this.studio, {super.key});
+  const RatingLabel(this.studio, {super.key, this.showCount = false});
 
   final Studio studio;
+  final bool showCount;
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +22,7 @@ class RatingLabel extends StatelessWidget {
           '${studio.rating}',
           style: AppText.label.copyWith(color: colors.textPrimary),
         ),
-        if (studio.reviewCount > 0)
+        if (showCount)
           Text(
             '(${studio.reviewCount})',
             style: AppText.caption.copyWith(color: colors.textSecondary),
