@@ -34,12 +34,18 @@ class BookmarkButton extends StatelessWidget {
                 : const Alignment(1, 0),
             child: Stack(
               children: [
-                if (onPhoto && !saved)
-                  const AppIcon(
+                // Di atas foto: putih artinya belum disimpan, aksen artinya sudah.
+                if (onPhoto)
+                  AppIcon(
                     'bookmark_filled',
-                    color: AppColors.alwaysLight,
+                    color: saved
+                        ? context.colors.accent
+                        : AppColors.alwaysLight,
                   ),
-                AppIcon(saved ? 'bookmark_filled' : 'bookmark', color: color),
+                AppIcon(
+                  saved && !onPhoto ? 'bookmark_filled' : 'bookmark',
+                  color: color,
+                ),
               ],
             ),
           ),
