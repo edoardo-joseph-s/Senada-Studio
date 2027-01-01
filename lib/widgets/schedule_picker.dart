@@ -171,6 +171,7 @@ class SlotPicker extends StatelessWidget {
     required this.date,
     required this.start,
     required this.onChanged,
+    this.moving,
   });
 
   final Studio studio;
@@ -180,6 +181,7 @@ class SlotPicker extends StatelessWidget {
   /// Jam mulai yang terpilih.
   final int? start;
   final ValueChanged<int> onChanged;
+  final Order? moving;
 
   @override
   Widget build(BuildContext context) {
@@ -251,7 +253,13 @@ class SlotPicker extends StatelessWidget {
 
   Widget _slot(BuildContext context, int hour) {
     final colors = context.colors;
-    final session = context.app.sessionStart(studio, room, date, hour);
+    final session = context.app.sessionStart(
+      studio,
+      room,
+      date,
+      hour,
+      moving: moving,
+    );
     final selected =
         start != null && hour >= start! && hour < start! + sessionHours;
     final Color fill, line, text;

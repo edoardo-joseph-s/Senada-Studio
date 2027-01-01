@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
@@ -72,7 +73,11 @@ class AppTextField extends StatelessWidget {
           child: Material(
             color: filled ? colors.surface : colors.background,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.field),
+              borderRadius: BorderRadius.circular(
+                filled && icon == null && lines == 1
+                    ? AppRadius.control
+                    : AppRadius.field,
+              ),
               side: BorderSide(
                 color: filled ? colors.border : colors.borderStrong,
               ),
@@ -102,6 +107,10 @@ class AppTextField extends StatelessWidget {
                               maxLines: lines,
                               maxLength: maxLength,
                               keyboardType: keyboardType,
+                              inputFormatters: [
+                                if (keyboardType == TextInputType.number)
+                                  FilteringTextInputFormatter.digitsOnly,
+                              ],
                               style: textStyle,
                               cursorColor: colors.accent,
                               // Hitungan huruf ditampilkan di bawah kolom.

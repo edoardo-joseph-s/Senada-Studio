@@ -13,6 +13,7 @@ import '../widgets/order_parts.dart';
 import '../widgets/overlays.dart';
 import '../widgets/result_page.dart';
 import 'navigation.dart';
+import 'order_detail_page.dart';
 import 'studio_detail_page.dart';
 
 /// Satu halaman untuk semua tahap bayar, isinya mengikuti status pesanan.
@@ -45,9 +46,6 @@ class PaymentPage extends StatelessWidget {
             'Cek Status',
             onPressed: () {
               context.app.checkLatePayment(order);
-              if (order.status == OrderStatus.checking) {
-                context.toast('Masih dicek, coba lagi nanti', icon: 'info');
-              }
             },
           ),
           home,
@@ -96,6 +94,7 @@ class PaymentPage extends StatelessWidget {
           ),
         ],
       ),
+      OrderStatus.cancelled => OrderDetailPage(order),
       _ => ResultPage(
         icon: 'check',
         title: 'Pembayaran berhasil',

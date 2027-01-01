@@ -373,3 +373,20 @@ class TicketFrame extends StatelessWidget {
     );
   }
 }
+
+/// [OrderSummary] dalam kartu, untuk halaman hasil.
+class OrderSummaryCard extends StatelessWidget {
+  const OrderSummaryCard(this.order, {super.key, required this.rows});
+
+  final Order order;
+  final List<(String, String)> rows;
+
+  @override
+  Widget build(BuildContext context) => AppCard(
+    child: OrderSummary(
+      order,
+      pill: StatusPill.order(context, order.status),
+      rows: rows,
+    ),
+  );
+}
