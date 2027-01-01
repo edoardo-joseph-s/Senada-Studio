@@ -122,11 +122,15 @@ class LabelValue extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Row(
-      spacing: AppSpace.lg,
-      children: [
-        Flexible(
-          child: Text(
+    // Kalau tidak muat sebaris, nilainya turun ke bawah.
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: AppSpace.lg,
+        children: [
+          Text(
             label,
             style: (labelStyle ?? AppText.caption).copyWith(
               color: labelStyle == null
@@ -134,17 +138,14 @@ class LabelValue extends StatelessWidget {
                   : colors.textPrimary,
             ),
           ),
-        ),
-        Expanded(
-          child: Text(
+          Text(
             value,
-            textAlign: TextAlign.end,
             style: (valueStyle ?? AppText.body).copyWith(
               color: valueColor ?? colors.textPrimary,
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

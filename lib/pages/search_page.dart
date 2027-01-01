@@ -16,9 +16,10 @@ class SearchPage extends StatelessWidget {
     final query = text.trim();
     if (query.isEmpty) return;
     context.app.rememberSearch(query);
-    final studio = SampleStudios.all
-        .where((s) => s.name.toLowerCase() == query.toLowerCase())
-        .toList();
+    final studio = [
+      ...SampleStudios.all,
+      SampleStudios.nadaKita,
+    ].where((s) => s.name.toLowerCase() == query.toLowerCase()).toList();
     if (studio.length == 1) {
       context.openStudio(studio.single);
     } else {

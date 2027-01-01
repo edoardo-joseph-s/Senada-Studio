@@ -30,6 +30,7 @@ abstract final class SampleStudios {
     photo: '$_photos/irama_space.jpg',
     slots: ['15:00', '18:00', '20:00'],
     categories: {'Rehearsal', 'Mixing'},
+    address: 'Jl. Anggrek Cakra No. 7, Palmerah, Jakarta Barat',
   );
   static const ruangNada = Studio(
     name: 'Ruang Nada Studio',
@@ -71,6 +72,7 @@ abstract final class SampleStudios {
     slots: ['12:00', '13:00', '14:00'],
     categories: {'Rehearsal', 'Recording'},
     facilities: {'AC', 'Wi-Fi', 'Parkir', 'Operator'},
+    manager: 'Akustika Music Group',
   );
   static const bintaro = Studio(
     name: 'Senada Studio',
@@ -85,6 +87,7 @@ abstract final class SampleStudios {
     capacity: 4,
     photo: '$_photos/irama_space.jpg',
     slots: ['18:00', '19:00', '20:00'],
+    address: 'Jl. Bintaro Utama No. 8, Bintaro, Tangerang Selatan',
   );
   static const kemang = Studio(
     name: 'Senada Studio',
@@ -99,6 +102,22 @@ abstract final class SampleStudios {
     capacity: 8,
     photo: '$_photos/ruang_nada.jpg',
     categories: {'Rehearsal', 'Recording', 'Mixing'},
+    address: 'Jl. Kemang Raya No. 12, Kemang, Jakarta Selatan',
+  );
+
+  /// Sedang tutup, jadi tidak ikut di hasil pencarian.
+  static const nadaKita = Studio(
+    name: 'Nada Kita',
+    room: 'Regular Room',
+    area: 'Palmerah',
+    distanceKm: 3.1,
+    pricePerHour: 115000,
+    rating: 4.7,
+    reviewCount: 22,
+    capacity: 4,
+    photo: '$_photos/gema_studio.jpg',
+    closedUntil: '15 Jan 2027',
+    closedReason: 'Renovasi gedung',
   );
 
   static const all = [

@@ -14,6 +14,10 @@ class Studio {
     this.minCapacity,
     this.capacity = 0,
     this.slots = const [],
+    this.address = 'Jl. Kemanggisan Raya No. 45, Palmerah, Jakarta Barat',
+    this.manager,
+    this.closedUntil,
+    this.closedReason,
     this.categories = const {'Rehearsal'},
     this.facilities = const {'AC', 'Wi-Fi', 'Parkir'},
   });
@@ -35,10 +39,19 @@ class Studio {
   final Set<String> categories;
   final Set<String> facilities;
 
+  final String address;
+  final String? manager;
+
+  /// Terisi kalau studionya sedang tutup, mis. `15 Jan 2027`.
+  final String? closedUntil;
+  final String? closedReason;
+
   /// Jam kosong hari ini, mis. `19:00`.
   final List<String> slots;
 
   String get title => '${branchName ?? name} – $room';
+  bool get isClosed => closedUntil != null;
+  String get location => '$area, $city';
   String get distanceLabel => '$distanceKm km';
   String get priceLabel => rupiah(pricePerHour);
   String get capacityLabel =>

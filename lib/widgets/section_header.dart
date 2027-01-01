@@ -7,14 +7,16 @@ class SectionHeader extends StatelessWidget {
   const SectionHeader({
     super.key,
     required this.title,
-    required this.onAction,
+    this.onAction,
     this.action = 'Lihat semua',
     this.showArrow = false,
   });
 
   final String title;
   final String action;
-  final VoidCallback onAction;
+
+  /// Tanpa ini, judulnya tampil sendiri.
+  final VoidCallback? onAction;
   final bool showArrow;
 
   @override
@@ -34,28 +36,31 @@ class SectionHeader extends StatelessWidget {
               ),
             ),
           ),
-          InkWell(
-            onTap: onAction,
-            borderRadius: BorderRadius.circular(AppSpace.sm),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              child: Row(
-                spacing: AppSpace.xs,
-                children: [
-                  Text(
-                    action,
-                    style: AppText.caption.copyWith(color: colors.textPrimary),
-                  ),
-                  if (showArrow)
-                    AppIcon(
-                      'arrow_up_right',
-                      color: colors.textPrimary,
-                      size: 16,
+          if (onAction != null)
+            InkWell(
+              onTap: onAction,
+              borderRadius: BorderRadius.circular(AppSpace.sm),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(
+                  spacing: AppSpace.xs,
+                  children: [
+                    Text(
+                      action,
+                      style: AppText.caption.copyWith(
+                        color: colors.textPrimary,
+                      ),
                     ),
-                ],
+                    if (showArrow)
+                      AppIcon(
+                        'arrow_up_right',
+                        color: colors.textPrimary,
+                        size: 16,
+                      ),
+                  ],
+                ),
               ),
             ),
-          ),
         ],
       ),
     );
