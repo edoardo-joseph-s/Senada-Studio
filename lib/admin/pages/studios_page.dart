@@ -177,13 +177,7 @@ class _StudiosPageState extends State<StudiosPage> {
                 onSelected: (value) => setState(() => _area = value),
               ),
               PanelDropdown(
-                const [
-                  _allCategories,
-                  'Rehearsal',
-                  'Recording',
-                  'Podcast',
-                  'Mixing',
-                ],
+                [_allCategories, ...admin.categories.keys],
                 selected: _category,
                 onSelected: (value) => setState(() => _category = value),
               ),

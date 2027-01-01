@@ -15,13 +15,6 @@ import '../widgets/panel_parts.dart';
 
 const allStudios = 'Semua studio';
 const allAreas = 'Semua area';
-const panelAreas = [
-  allAreas,
-  'Jakarta Barat',
-  'Jakarta Selatan',
-  'Tangerang',
-  'Depok',
-];
 
 /// Bulan yang punya booking, terbaru dulu.
 List<String> bookingMonths(Iterable<PanelBooking> bookings) {
@@ -122,7 +115,7 @@ class _BookingsPageState extends State<BookingsPage> {
               onSelected: (value) => setState(() => _studio = value),
             ),
             PanelDropdown(
-              panelAreas,
+              [allAreas, ...context.admin.areas.keys],
               selected: _area,
               onSelected: (value) => setState(() => _area = value),
             ),

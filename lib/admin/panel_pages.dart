@@ -3,10 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import 'admin_shell.dart';
 import 'admin_state.dart';
 import 'data/panel_bookings.dart';
+import 'pages/banners_page.dart';
 import 'pages/bookings_page.dart';
+import 'pages/content_page.dart';
+import 'pages/notifications_page.dart';
 import 'pages/overview_page.dart';
 import 'pages/payments_page.dart';
 import 'pages/payouts_page.dart';
+import 'pages/places_page.dart';
 import 'pages/refunds_page.dart';
 import 'pages/reviews_page.dart';
 import 'pages/search_page.dart';
@@ -109,6 +113,37 @@ final teamPages = [
     icon: 'star_outline',
     area: PanelArea.studios,
     badge: (admin) => admin.reportedReviews,
+  ),
+  PanelPage(
+    'banner',
+    'Banner',
+    (id, _) => id == null ? const BannersPage() : BannerEditPage(id),
+    icon: 'image',
+    group: 'Isi aplikasi',
+    area: PanelArea.content,
+  ),
+  PanelPage(
+    'notifikasi',
+    'Notifikasi',
+    (id, query) => id == null
+        ? NotificationsPage(promo: query['tab'] == 'promo')
+        : PromoEditPage(id),
+    icon: 'bell',
+    area: PanelArea.content,
+  ),
+  PanelPage(
+    'konten',
+    'Konten',
+    (slug, _) => slug == null ? const ContentPage() : PolicyEditPage(slug),
+    icon: 'document',
+    area: PanelArea.content,
+  ),
+  PanelPage(
+    'area',
+    'Area & Kategori',
+    (_, _) => const PlacesPage(),
+    icon: 'location',
+    area: PanelArea.places,
   ),
 ];
 
