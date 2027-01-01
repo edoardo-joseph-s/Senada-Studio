@@ -1,0 +1,63 @@
+/// Format tanggal Indonesia, supaya tidak perlu paket lokalisasi.
+const weekdaysShort = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+const _weekdays = [
+  'Minggu',
+  'Senin',
+  'Selasa',
+  'Rabu',
+  'Kamis',
+  'Jumat',
+  'Sabtu',
+];
+const _months = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+extension DateLabels on DateTime {
+  DateTime get dateOnly => DateTime(year, month, day);
+
+  DateTime addDays(int days) => DateTime(year, month, day + days, hour, minute);
+
+  String get _month => _months[month - 1].substring(0, 3);
+
+  /// `27 Des`
+  String get dayMonth => '$day $_month';
+
+  /// `27 Des 2026`
+  String get dateLabel => '$dayMonth $year';
+
+  /// `Min, 27 Des`
+  String get weekdayDayMonth => '${weekdaysShort[weekday % 7]}, $dayMonth';
+
+  /// `Min, 27 Des 2026`
+  String get shortLabel => '$weekdayDayMonth $year';
+
+  /// `Minggu, 27 Des 2026`
+  String get longLabel => '${_weekdays[weekday % 7]}, $dateLabel';
+
+  /// `Des 2026`
+  String get monthLabel => '$_month $year';
+
+  /// `Desember 2026`
+  String get monthLongLabel => '${_months[month - 1]} $year';
+
+  /// `09:41`
+  String get timeLabel => '${_two(hour)}:${_two(minute)}';
+}
+
+String _two(int value) => '$value'.padLeft(2, '0');
+
+/// `04:59`
+String countdownLabel(Duration left) =>
+    '${_two(left.inMinutes)}:${_two(left.inSeconds % 60)}';
