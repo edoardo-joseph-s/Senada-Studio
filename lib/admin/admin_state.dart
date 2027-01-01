@@ -5,6 +5,7 @@ import '../models/studio.dart';
 import 'data/panel_accounts.dart';
 import 'data/panel_bookings.dart';
 import 'data/panel_log.dart';
+import 'data/panel_partners.dart';
 
 /// Bagian panel yang aksesnya diatur per peran.
 enum PanelArea {
@@ -176,6 +177,16 @@ class AdminState extends ChangeNotifier {
   late final refunds = sampleRefunds(bookings);
   final payouts = samplePayouts();
 
+  final studios = sampleStudios();
+  final applications = sampleApplications();
+  late final users = sampleUsers(bookings);
+  final reviews = sampleReviews();
+
+  int get reportedReviews => reviews.where((r) => r.report != null).length;
+  int get waitingApplications => applications.where((a) => a.waiting).length;
+  List<PanelBooking> bookingsOf(PanelUser user) =>
+      bookings.where((b) => b.email == user.email).toList();
+
   /// Potongan Senada dari sewa studio, dalam persen.
   int commissionPercent = 10;
 
@@ -224,6 +235,44 @@ class AdminState extends ChangeNotifier {
       ),
     );
   });
+
+  /// Studio baru muncul di daftar, tapi belum tampil di aplikasi sampai
+  /// pemiliknya melengkapi ruangan dan foto.
+  void approve(StudioApplication application) =>
+      act('Menyetujui studio ${application.name}', 'Studio', () {
+        application.status = ApplicationStatus.approved;
+        studios.add(
+          PanelStudio(
+            Studio(
+              name: application.name,
+              room: 'Regular Room',
+              area: application.area,
+              distanceKm: 0,
+              pricePerHour: application.pricePerHour,
+              rating: 0,
+              photo: 'assets/images/home/gema_studio.jpg',
+              address: application.address,
+              categories: application.categories,
+            ),
+            partner: 'Kelola sendiri',
+            manager: application.manager,
+            rooms: [],
+            account: PartnerAccount('Belum diisi'),
+            published: false,
+          ),
+        );
+      });
+
+  /// Rekening yang cocok juga melepas pencairan yang ditahan.
+  void approveAccount(PanelStudio studio) =>
+      act('Menyetujui rekening ${studio.name}', 'Studio', () {
+        studio.account.status = AccountStatus.ok;
+        for (final payout in payouts.where((p) => p.studio == studio.name)) {
+          payout
+            ..held = false
+            ..bank = studio.account.label;
+        }
+      });
 
   /// Tindakan terbaru dulu.
   final log = sampleLog();

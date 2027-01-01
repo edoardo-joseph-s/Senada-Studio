@@ -197,7 +197,7 @@ class _PayoutsPageState extends State<PayoutsPage> {
                   : p.approved
                   ? const StatusDot('Disetujui', StatusKind.success)
                   : const StatusDot('Siap', StatusKind.waiting),
-            ]),
+            ], onTap: () => context.open('/studio/${p.slug}')),
         ],
       ),
       if (held.isNotEmpty)

@@ -6,7 +6,11 @@ import '../../models/studio.dart';
 extension PanelStudioName on Studio {
   /// Cabang Senada Studio dibedakan lewat nama cabangnya.
   String get panelName => name == 'Senada Studio' ? branchName! : name;
+  String get slug => slugOf(panelName);
 }
+
+/// `Melodi Hub` jadi `melodi-hub`, untuk alamat halaman.
+String slugOf(String name) => name.toLowerCase().replaceAll(' ', '-');
 
 /// Pesanan di aplikasi ditambah data yang cuma dilihat panel.
 class PanelBooking extends Order {
@@ -130,6 +134,8 @@ class Payout {
   final int sessions;
   final int gross;
   String bank;
+
+  String get slug => slugOf(studio);
 
   /// Ditahan karena rekeningnya belum cocok.
   bool held;

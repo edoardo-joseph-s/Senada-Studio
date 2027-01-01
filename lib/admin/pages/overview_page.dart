@@ -142,6 +142,18 @@ class _OverviewPageState extends State<OverviewPage> {
                   text: 'Paling lama 7 hari kerja',
                   onTap: () => context.goTo('/refund'),
                 ),
+                TaskRow(
+                  icon: 'building',
+                  title: '${admin.waitingApplications} pengajuan studio',
+                  text: 'Periksa sebelum tampil di aplikasi',
+                  onTap: () => context.goTo('/studio?tab=pengajuan'),
+                ),
+                TaskRow(
+                  icon: 'star_outline',
+                  title: '${admin.reportedReviews} ulasan dilaporkan',
+                  text: 'Masih tampil di aplikasi',
+                  onTap: () => context.goTo('/ulasan'),
+                ),
               ],
             ),
           ],
