@@ -69,6 +69,7 @@ abstract final class SampleStudios {
     reviewCount: 128,
     capacity: 6,
     photo: '$_photos/akustika_space.png',
+    highlight: 'Drum Set',
     slots: ['12:00', '13:00', '14:00'],
     categories: {'Rehearsal', 'Recording'},
     facilities: {'AC', 'Wi-Fi', 'Parkir', 'Operator'},
@@ -86,6 +87,7 @@ abstract final class SampleStudios {
     reviewCount: 94,
     capacity: 4,
     photo: '$_photos/irama_space.jpg',
+    highlight: 'Parkir Luas',
     slots: ['18:00', '19:00', '20:00'],
     address: 'Jl. Bintaro Utama No. 8, Bintaro, Tangerang Selatan',
   );
@@ -100,6 +102,7 @@ abstract final class SampleStudios {
     rating: 4.9,
     reviewCount: 67,
     capacity: 8,
+    highlight: 'Ruang Rekam',
     photo: '$_photos/ruang_nada.jpg',
     categories: {'Rehearsal', 'Recording', 'Mixing'},
     address: 'Jl. Kemang Raya No. 12, Kemang, Jakarta Selatan',

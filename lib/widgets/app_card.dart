@@ -9,11 +9,13 @@ class AppCard extends StatelessWidget {
     super.key,
     required this.child,
     this.onTap,
+    this.lineColor,
     this.padding = const EdgeInsets.all(AppSpace.lg),
   });
 
   final Widget child;
   final VoidCallback? onTap;
+  final Color? lineColor;
   final EdgeInsets padding;
 
   @override
@@ -24,7 +26,7 @@ class AppCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.card),
-        side: BorderSide(color: colors.border),
+        side: BorderSide(color: lineColor ?? colors.border),
       ),
       child: InkWell(
         onTap: onTap,

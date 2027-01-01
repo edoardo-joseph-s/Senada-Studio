@@ -13,6 +13,7 @@ class Studio {
     this.reviewCount = 0,
     this.minCapacity,
     this.capacity = 0,
+    this.highlight,
     this.slots = const [],
     this.address = 'Jl. Kemanggisan Raya No. 45, Palmerah, Jakarta Barat',
     this.manager,
@@ -36,6 +37,9 @@ class Studio {
   final int reviewCount;
   final int? minCapacity;
   final int capacity;
+
+  /// Kelebihan yang tampil di kartu Favorit, mis. `Drum Set`.
+  final String? highlight;
   final Set<String> categories;
   final Set<String> facilities;
 
@@ -50,6 +54,29 @@ class Studio {
   final List<String> slots;
 
   String get title => '${branchName ?? name} – $room';
+
+  /// Ruangan lain di studio yang sama.
+  Studio withRoom(String room, int pricePerHour) => Studio(
+    name: name,
+    branchName: branchName,
+    room: room,
+    area: area,
+    city: city,
+    distanceKm: distanceKm,
+    pricePerHour: pricePerHour,
+    rating: rating,
+    reviewCount: reviewCount,
+    minCapacity: minCapacity,
+    capacity: capacity,
+    photo: photo,
+    highlight: highlight,
+    slots: slots,
+    categories: categories,
+    facilities: facilities,
+    address: address,
+    manager: manager,
+  );
+
   bool get isClosed => closedUntil != null;
   String get location => '$area, $city';
   String get distanceLabel => '$distanceKm km';
