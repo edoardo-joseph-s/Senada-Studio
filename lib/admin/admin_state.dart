@@ -107,13 +107,18 @@ class PanelMember {
     this.twoStep = true,
     this.lastSignIn = '—',
     this.invited = false,
-    this.owner = '',
+    this.employer = '',
   });
 
   PanelAccount account;
 
   /// Pemilik studio tempatnya bekerja, kosong untuk tim Senada.
-  final String owner;
+  final String employer;
+
+  /// Pemilik studio yang bisa dibukanya.
+  /// shortcut: dicocokkan lewat nama, jadi dua pemilik bernama sama akan
+  /// saling melihat studionya. Pakai id akun saat datanya dari backend.
+  String get owner => account.role == PanelRole.owner ? account.name : employer;
   bool twoStep;
   String lastSignIn;
 
@@ -205,7 +210,7 @@ class AdminState extends ChangeNotifier {
     for (final account in panelAccounts)
       PanelMember(
         account,
-        owner: account.role.team ? '' : 'Bagas Wirawan',
+        employer: account.role.team ? '' : 'Bagas Wirawan',
         twoStep: account.role != PanelRole.partner,
         lastSignIn: switch (account.role) {
           PanelRole.admin => 'Hari ini, 08:52',
@@ -229,6 +234,9 @@ class AdminState extends ChangeNotifier {
         .firstOrNull
         ?.account;
     if (account == null) return null;
+    if (account.role == PanelRole.owner) {
+      return PanelInvite(account, from: 'Tim Senada', place: 'Senada Studio');
+    }
     final sample = account.role.team ? teamInvite : studioInvite;
     return PanelInvite(account, from: sample.from, place: sample.place);
   }
@@ -240,10 +248,85 @@ class AdminState extends ChangeNotifier {
           PanelMember(
             PanelAccount(key.split('@').first, key, role),
             invited: true,
-            owner: role.team ? '' : studio.manager,
+            employer: role.team ? '' : studio.manager,
           ),
         );
       });
+
+  bool canInviteOwner(String email) {
+    final role = members
+        .where((m) => m.account.email == _key(email))
+        .firstOrNull
+        ?.account
+        .role;
+    return role == null || role == PanelRole.owner;
+  }
+
+  /// Mengundang mitra mendaftarkan studionya.
+  void inviteStudio(String name, String email) =>
+      act('Mengundang studio $name', 'Studio', () {
+        final key = _key(email);
+        if (!isMember(key)) {
+          members.add(
+            PanelMember(PanelAccount('', key, PanelRole.owner), invited: true),
+          );
+        }
+        applications.add(
+          StudioApplication(email: key, name: name, submittedAt: now()),
+        );
+      });
+
+  /// Pendaftaran milik akun ini yang belum selesai.
+  StudioApplication? get registration => applications
+      .where((a) => a.email == _account?.email && !a.opened)
+      .lastOrNull;
+
+  /// Pendaftaran menggantikan panel selama belum ada studio yang bisa dibuka,
+  /// dan sekali saat hasilnya disetujui.
+  bool get mustRegister =>
+      _account?.role == PanelRole.owner &&
+      (ownStudios.isEmpty ||
+          registration?.status == ApplicationStatus.approved);
+
+  void startRegistration() => change(
+    () => applications.add(
+      StudioApplication(email: _account!.email, submittedAt: now()),
+    ),
+  );
+
+  /// Nama studio jadi alamat halamannya, jadi tidak boleh kembar.
+  bool isStudioNameTaken(String name, StudioApplication application) {
+    final slug = slugOf(name.trim());
+    return studios.any((s) => s.slug == slug) ||
+        applications.any(
+          (a) => a != application && a.waiting && slugOf(a.name) == slug,
+        );
+  }
+
+  /// shortcut: kotanya ditebak dari alamat. Ambil dari titik peta setelah ada
+  /// peta di isiannya.
+  void submitRegistration(StudioApplication application) => change(() {
+    application
+      ..name = application.name.trim()
+      ..manager = _account!.name
+      ..status = ApplicationStatus.review
+      ..submittedAt = now()
+      ..fixes = []
+      ..message = ''
+      ..checked.clear();
+    if (application.area.isEmpty) {
+      application.area =
+          areas.keys
+              .where((area) => application.address.contains(area))
+              .firstOrNull ??
+          areas.keys.first;
+    }
+  });
+
+  void openApproved(StudioApplication application) => change(() {
+    application.opened = true;
+    _studio = ownStudios.firstWhere((s) => s.name == application.name);
+  });
 
   void changeRole(PanelMember member, PanelRole role) {
     final old = member.account;
@@ -515,29 +598,43 @@ class AdminState extends ChangeNotifier {
 
   /// Studio baru muncul di daftar, tapi belum tampil di aplikasi sampai
   /// pemiliknya melengkapi ruangan dan foto.
-  void approve(StudioApplication application) =>
-      act('Menyetujui studio ${application.name}', 'Studio', () {
-        application.status = ApplicationStatus.approved;
-        studios.add(
-          PanelStudio(
-            Studio(
-              name: application.name,
-              room: 'Regular Room',
-              area: application.area,
-              distanceKm: 0,
-              pricePerHour: application.pricePerHour,
-              rating: 0,
-              photo: 'assets/images/home/gema_studio.jpg',
-              address: application.address,
-              categories: application.categories,
-            ),
-            partner: 'Kelola sendiri',
-            manager: application.manager,
-            rooms: [],
-            account: PartnerAccount('Belum diisi'),
-            published: false,
-          ),
-        );
+  /// Isian mitra langsung dipakai. Kalau sudah lengkap, studionya tampil.
+  void approve(StudioApplication a) =>
+      act('Menyetujui studio ${a.name}', 'Studio', () {
+        a
+          ..status = ApplicationStatus.approved
+          ..reviewedAt = now();
+        final studio =
+            PanelStudio(
+                Studio(
+                  name: a.name,
+                  room: '${a.rooms.firstOrNull?.type ?? 'Regular'} Room',
+                  area: a.area,
+                  city: areas.containsKey(a.area) ? a.area : 'Jakarta Barat',
+                  distanceKm: 0,
+                  pricePerHour: a.lowestPrice,
+                  rating: 0,
+                  photo: a.photos.firstOrNull ?? samplePhotos.first,
+                  address: a.address,
+                  categories: a.categories,
+                ),
+                partner: 'Kelola sendiri',
+                manager: a.manager,
+                rooms: a.rooms,
+                account: a.bank.valid
+                    ? PartnerAccount(a.bank.masked, holder: a.bank.owner)
+                    : PartnerAccount('Belum diisi'),
+                published: false,
+              )
+              ..about = a.about
+              ..photos = a.photos
+              ..whatsapp = a.whatsapp
+              ..facilities = a.facilities;
+        if (a.hoursRange case final range?) {
+          studio.hours = {for (final day in studio.hours.keys) day: range};
+        }
+        studio.published = studio.missing.isEmpty;
+        studios.add(studio);
       });
 
   /// Rekening yang cocok juga melepas pencairan yang ditahan.

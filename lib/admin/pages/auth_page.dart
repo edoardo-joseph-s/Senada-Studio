@@ -8,6 +8,7 @@ import '../../widgets/overlays.dart';
 import '../admin_shell.dart';
 import '../admin_state.dart';
 import '../data/panel_accounts.dart';
+import '../studio/partner_page.dart';
 import '../widgets/panel_parts.dart';
 
 enum _Step {
@@ -20,6 +21,7 @@ enum _Step {
   passwordSaved,
   linkExpired,
   invite,
+  partner,
   activate,
 }
 
@@ -103,6 +105,7 @@ class _AuthPageState extends State<AuthPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_step == _Step.partner) return PartnerShell(children: _form(context));
     final wide = MediaQuery.sizeOf(context).width >= 900;
     return Scaffold(
       body: Row(
@@ -163,7 +166,11 @@ class _AuthPageState extends State<AuthPage> {
           }
           _invite = invite;
           _name = _invite.account.name;
-          _go(_Step.invite);
+          _go(
+            invite.account.role == PanelRole.owner
+                ? _Step.partner
+                : _Step.invite,
+          );
         },
       ),
     ],
@@ -223,7 +230,7 @@ class _AuthPageState extends State<AuthPage> {
     switch (_step) {
       case _Step.signIn:
         return [
-          const _Title(
+          const AuthTitle(
             'Masuk ke panel',
             'Pakai email yang terdaftar di undanganmu.',
           ),
@@ -257,7 +264,7 @@ class _AuthPageState extends State<AuthPage> {
       case _Step.code:
         final account = context.admin.accountOf(_email)!;
         return [
-          _Title(
+          AuthTitle(
             'Masukkan kode',
             'Buka aplikasi autentikator, lalu ketik kode 6 digit untuk '
                 '${account.email}.',
@@ -268,7 +275,7 @@ class _AuthPageState extends State<AuthPage> {
         ];
       case _Step.noAccess:
         return [
-          _Title(
+          AuthTitle(
             'Akun ini nggak punya akses ke panel',
             '${_email.trim()} terdaftar sebagai penyewa. Untuk booking studio, '
                 'pakai aplikasi Senada Studio di HP.',
@@ -286,7 +293,7 @@ class _AuthPageState extends State<AuthPage> {
       case _Step.forgot:
         final submit = isEmail(_email) ? () => _go(_Step.linkSent) : null;
         return [
-          const _Title(
+          const AuthTitle(
             'Lupa kata sandi',
             'Kami kirim tautan buat bikin kata sandi baru. Tautannya berlaku '
                 '30 menit.',
@@ -299,7 +306,7 @@ class _AuthPageState extends State<AuthPage> {
         // shortcut: emailnya belum benar-benar dikirim, jadi tautannya dibuka
         // dari sini. Hapus tombol Buka Tautan kalau backend sudah mengirim.
         return [
-          const _Title(
+          const AuthTitle(
             'Cek email kamu',
             'Kalau emailnya terdaftar, tautannya sudah kami kirim. Tautan '
                 'berlaku 30 menit.',
@@ -315,7 +322,7 @@ class _AuthPageState extends State<AuthPage> {
       case _Step.newPassword:
         void submit() => _savePassword(_email, _Step.passwordSaved);
         return [
-          const _Title(
+          const AuthTitle(
             'Bikin kata sandi baru',
             'Setelah disimpan, kamu keluar dari semua perangkat lain.',
           ),
@@ -325,7 +332,7 @@ class _AuthPageState extends State<AuthPage> {
         ];
       case _Step.passwordSaved:
         return [
-          const _Title(
+          const AuthTitle(
             'Kata sandi sudah diganti',
             'Masuk lagi pakai kata sandi yang baru.',
             icon: 'check',
@@ -334,7 +341,7 @@ class _AuthPageState extends State<AuthPage> {
         ];
       case _Step.linkExpired:
         return [
-          const _Title(
+          const AuthTitle(
             'Tautan ini sudah nggak berlaku',
             'Tautan kata sandi berlaku 30 menit, undangan berlaku 3 hari. '
                 'Minta yang baru, ya.',
@@ -351,7 +358,7 @@ class _AuthPageState extends State<AuthPage> {
           }
         }
         return [
-          _Title(
+          AuthTitle(
             'Gabung ke ${_invite.place}',
             '${_invite.from} mengundangmu sebagai ${account.role.label}.',
           ),
@@ -365,11 +372,51 @@ class _AuthPageState extends State<AuthPage> {
           _button('Terima Undangan', _name.trim().isEmpty ? null : submit),
           _textButton('Undangannya kedaluwarsa?', _Step.linkExpired),
         ];
+      case _Step.partner:
+        final account = _invite.account;
+        void submit() {
+          if (_name.trim().isEmpty) return;
+          _repeated = _password;
+          _savePassword(account.email, _Step.activate);
+        }
+        return [
+          partnerWelcome,
+          PanelCard(
+            title: 'Bikin akun pengelola',
+            children: [
+              InputLocked('Email', account.email),
+              PanelField(
+                'Nama lengkap',
+                text: _name,
+                hint: 'Nama sesuai KTP',
+                onChanged: (text) => setState(() => _name = text),
+              ),
+              _passwordField('Kata sandi', error: _error, onDone: submit),
+              const PanelCaption('Minimal 10 karakter, pakai huruf dan angka.'),
+            ],
+          ),
+          const PreparationCard(),
+          ToolRow(
+            start: [
+              PanelButton(
+                'Undangannya kedaluwarsa?',
+                style: AppButtonStyle.text,
+                onPressed: () => _go(_Step.linkExpired),
+              ),
+            ],
+            end: [
+              PanelButton(
+                'Mulai Isi Data',
+                onPressed: _name.trim().isEmpty ? null : submit,
+              ),
+            ],
+          ),
+        ];
       case _Step.activate:
         final invited = _invite.account;
         final account = PanelAccount(_name.trim(), invited.email, invited.role);
         return [
-          const _Title(
+          const AuthTitle(
             'Aktifkan verifikasi 2 langkah',
             'Pindai kode ini di aplikasi autentikator, lalu ketik 6 digit yang '
                 'muncul.',
@@ -420,8 +467,8 @@ class InputLocked extends StatelessWidget {
   }
 }
 
-class _Title extends StatelessWidget {
-  const _Title(this.title, this.text, {this.icon});
+class AuthTitle extends StatelessWidget {
+  const AuthTitle(this.title, this.text, {super.key, this.icon});
 
   final String title;
   final String text;

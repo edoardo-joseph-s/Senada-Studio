@@ -132,7 +132,8 @@ class PanelStudio {
   List<String> get missing => [
     if (about.isEmpty) 'tentang studio',
     if (rooms.isEmpty) 'room',
-    if (photos.length < 6) 'minimal 6 foto',
+    if (photos.length < StudioApplication.minPhotos)
+      'minimal ${StudioApplication.minPhotos} foto',
   ];
 
   String get name => info.panelName;
@@ -236,22 +237,55 @@ List<PanelStudio> sampleStudios() {
   ];
 }
 
-enum ApplicationStatus { review, needsFix, approved, rejected }
+/// Rekening yang sedang diisi.
+class AccountDraft {
+  static const _choose = 'Pilih bank';
+  static const banks = [_choose, 'BCA', 'BNI', 'BRI', 'Mandiri', 'BSI'];
 
-/// Pendaftaran studio baru yang diperiksa tim Senada.
+  String bank = banks.first;
+  String number = '';
+  String owner = '';
+
+  String? get bankProblem => bank == _choose ? 'Wajib diisi.' : null;
+  String? get numberProblem => number.isEmpty
+      ? 'Wajib diisi.'
+      : RegExp(r'^\d{8,16}$').hasMatch(number)
+      ? null
+      : 'Nomor rekening 8–16 angka.';
+  String? get ownerProblem => owner.trim().isEmpty ? 'Wajib diisi.' : null;
+  bool get valid =>
+      bankProblem == null && numberProblem == null && ownerProblem == null;
+
+  /// `BCA •••• 4321`
+  String get masked => '$bank •••• ${number.substring(number.length - 4)}';
+}
+
+enum ApplicationStatus { draft, review, needsFix, approved, rejected }
+
+/// Pendaftaran studio baru, dari isian mitra sampai diperiksa tim Senada.
 class StudioApplication {
   StudioApplication({
-    required this.name,
-    required this.area,
-    required this.manager,
-    required this.address,
-    required this.rooms,
-    required this.pricePerHour,
+    required this.email,
     required this.submittedAt,
-    this.categories = const {'Rehearsal', 'Podcast'},
-    this.photos = 4,
+    this.manager = '',
+    this.name = '',
+    this.area = '',
+    this.about = '',
+    this.address = '',
+    this.whatsapp = '',
+    this.hours = '',
+    this.idPhoto = false,
+    this.status = ApplicationStatus.draft,
+    Set<String>? categories,
+    Set<String>? facilities,
+    List<PanelRoom>? rooms,
+    List<String>? photos,
     Set<String>? checked,
-  }) : checked = checked ?? {};
+  }) : categories = categories ?? {},
+       facilities = facilities ?? {},
+       rooms = rooms ?? [],
+       photos = photos ?? [],
+       checked = checked ?? {};
 
   static const identity = 'Identitas pengelola cocok';
   static const addressCheck = 'Alamat dan titik peta benar';
@@ -259,46 +293,111 @@ class StudioApplication {
   static const accountCheck = 'Nama rekening sama dengan pengelola';
   static const checks = [identity, addressCheck, photoCheck, accountCheck];
 
+  static const minPhotos = 6;
+
+  /// Yang bisa diminta diperbaiki, dan langkah isiannya.
+  static const fixSteps = {
+    'Tambah 2 foto room': 1,
+    'Verifikasi rekening': 2,
+    'Perbarui alamat': 0,
+  };
+
+  /// Akun yang mendaftarkan.
+  final String email;
+  String manager;
   String name;
   String area;
-  String manager;
+  String about;
   String address;
-  String rooms;
-  int pricePerHour;
-  Set<String> categories;
-  int photos;
+  String whatsapp;
+  String hours;
+  final Set<String> categories;
+  final Set<String> facilities;
+  final List<PanelRoom> rooms;
+  final List<String> photos;
+  bool idPhoto;
+  final bank = AccountDraft();
+
   DateTime submittedAt;
+  DateTime? reviewedAt;
   final Set<String> checked;
-  ApplicationStatus status = ApplicationStatus.review;
+  ApplicationStatus status;
 
   /// Yang diminta diperbaiki, dan pesan atau alasan dari tim.
   List<String> fixes = [];
   String message = '';
 
+  /// Pemiliknya sudah membuka panel setelah disetujui.
+  bool opened = false;
+
   bool get waiting =>
       status == ApplicationStatus.review ||
       status == ApplicationStatus.needsFix;
+
+  /// `2 Regular, 1 Deluxe`
+  String get roomSummary => [
+    for (final type in {for (final room in rooms) room.type})
+      '${rooms.where((room) => room.type == type).length} $type',
+  ].join(', ');
+
+  int get lowestPrice => rooms.isEmpty
+      ? 0
+      : rooms.map((room) => room.price).reduce((a, b) => a < b ? a : b);
+
+  /// Jam buka dan tutup, `null` kalau tulisannya tidak terbaca.
+  (int, int)? get hoursRange {
+    final match = RegExp(r'^(\d{1,2})[.:]00\s*[-–]\s*(\d{1,2})[.:]00$')
+        .firstMatch(hours.trim());
+    if (match == null) return null;
+    final (open, close) = (int.parse(match[1]!), int.parse(match[2]!));
+    return open >= openHour && close <= closeHour && open < close
+        ? (open, close)
+        : null;
+  }
 }
 
 List<StudioApplication> sampleApplications() => [
   StudioApplication(
-    name: 'Harmoni Lab',
-    area: 'Palmerah',
-    manager: 'Tono Wibowo',
-    address: 'Jl. Palmerah Barat No. 21',
-    rooms: '2 Regular, 1 Deluxe',
-    pricePerHour: 110000,
-    submittedAt: DateTime(2026, 12, 25, 11, 20),
-    checked: {StudioApplication.identity, StudioApplication.addressCheck},
-  ),
+      email: 'tono@email.example',
+      name: 'Harmoni Lab',
+      area: 'Palmerah',
+      manager: 'Tono Wibowo',
+      about: 'Studio latihan dan podcast ber-AC, dekat Stasiun Palmerah.',
+      address: 'Jl. Palmerah Barat No. 21',
+      whatsapp: '0812-xxxx-xxxx',
+      hours: '10:00–22:00',
+      categories: {'Rehearsal', 'Podcast'},
+      facilities: {'AC', 'Wi-Fi'},
+      rooms: [
+        PanelRoom('Room 1', 'Regular', 110000, capacity: 4),
+        PanelRoom('Room 2', 'Regular', 110000, capacity: 4),
+        PanelRoom('Room 3', 'Deluxe', 150000),
+      ],
+      photos: samplePhotos.take(4).toList(),
+      idPhoto: true,
+      submittedAt: DateTime(2026, 12, 25, 11, 20),
+      status: ApplicationStatus.review,
+      checked: {StudioApplication.identity, StudioApplication.addressCheck},
+    )
+    ..bank.bank = 'BCA'
+    ..bank.number = '0011223344'
+    ..bank.owner = 'Tono Wibowo',
   StudioApplication(
+    email: 'kalila@email.example',
     name: 'Studio Kala',
     area: 'Kemang',
     manager: 'Kalila Putri',
     address: 'Jl. Bangka Raya No. 8',
-    rooms: '2 Regular',
-    pricePerHour: 125000,
+    hours: '10:00–22:00',
+    categories: {'Rehearsal', 'Podcast'},
+    facilities: {'AC', 'Wi-Fi'},
+    rooms: [
+      PanelRoom('Room 1', 'Regular', 125000, capacity: 4),
+      PanelRoom('Room 2', 'Regular', 125000, capacity: 4),
+    ],
+    photos: samplePhotos.take(4).toList(),
     submittedAt: DateTime(2026, 12, 26, 16, 5),
+    status: ApplicationStatus.review,
   ),
 ];
 
