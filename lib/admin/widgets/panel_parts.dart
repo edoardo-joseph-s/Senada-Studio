@@ -941,3 +941,35 @@ class ProgressRow extends StatelessWidget {
     );
   }
 }
+
+/// Hal penting di atas halaman, dengan satu tombol.
+class PanelAlert extends StatelessWidget {
+  const PanelAlert(this.title, this.text, {super.key, this.action});
+
+  final String title;
+  final String text;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.screen,
+        vertical: AppSpace.lg,
+      ),
+      decoration: BoxDecoration(
+        color: colors.accentSubtle,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+      ),
+      child: Row(
+        spacing: AppSpace.md,
+        children: [
+          AppIcon('warning', color: colors.accentText, size: 20),
+          Expanded(child: TwoLines(title, text)),
+          ?action,
+        ],
+      ),
+    );
+  }
+}

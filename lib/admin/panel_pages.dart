@@ -8,7 +8,10 @@ import 'pages/overview_page.dart';
 import 'pages/payments_page.dart';
 import 'pages/payouts_page.dart';
 import 'pages/refunds_page.dart';
+import 'pages/reviews_page.dart';
 import 'pages/search_page.dart';
+import 'pages/studios_page.dart';
+import 'pages/users_page.dart';
 import 'widgets/panel_parts.dart';
 
 /// Satu alamat di panel. [builder] menerima bagian alamat setelah [slug],
@@ -76,6 +79,36 @@ final teamPages = [
     'Pencarian',
     (_, query) => SearchPage(query['q'] ?? ''),
     area: PanelArea.booking,
+  ),
+  PanelPage(
+    'studio',
+    'Studio',
+    (slug, query) => slug != null
+        ? StudioDetailPage(slug)
+        : StudiosPage(
+            tab: query['tab'] == 'pengajuan'
+                ? StudioTab.applications
+                : StudioTab.all,
+          ),
+    icon: 'building',
+    group: 'Mitra & pengguna',
+    area: PanelArea.studios,
+    badge: (admin) => admin.waitingApplications,
+  ),
+  PanelPage(
+    'pengguna',
+    'Pengguna',
+    (email, _) => email == null ? const UsersPage() : UserDetailPage(email),
+    icon: 'profile',
+    area: PanelArea.users,
+  ),
+  PanelPage(
+    'ulasan',
+    'Ulasan',
+    (_, _) => const ReviewsPage(),
+    icon: 'star_outline',
+    area: PanelArea.studios,
+    badge: (admin) => admin.reportedReviews,
   ),
 ];
 

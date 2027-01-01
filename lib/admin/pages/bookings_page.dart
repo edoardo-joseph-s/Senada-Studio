@@ -258,6 +258,10 @@ class BookingDetailPage extends StatelessWidget {
                         ],
                       ),
                     ),
+                    PanelButton.outline(
+                      'Lihat Studio',
+                      onPressed: () => context.open('/studio/${studio.slug}'),
+                    ),
                   ],
                 ),
               ],
