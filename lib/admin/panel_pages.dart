@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'admin_shell.dart';
 import 'admin_state.dart';
 import 'data/panel_bookings.dart';
 import 'pages/banners_page.dart';
@@ -20,7 +19,10 @@ import 'pages/studios_page.dart';
 import 'pages/support_page.dart';
 import 'pages/team_page.dart';
 import 'pages/users_page.dart';
-import 'widgets/panel_parts.dart';
+import 'studio/check_in_page.dart';
+import 'studio/dashboard_page.dart';
+import 'studio/schedule_page.dart';
+import 'studio/studio_bookings_page.dart';
 
 /// Satu alamat di panel. [builder] menerima bagian alamat setelah [slug],
 /// mis. kode booking, dan isi setelah tanda tanya.
@@ -183,21 +185,29 @@ final teamPages = [
 ];
 
 final studioPages = [
-  PanelPage('', 'Ringkasan', (_, _) => const _ComingSoon(), icon: 'home'),
+  PanelPage('', 'Ringkasan', (_, _) => const DashboardPage(), icon: 'home'),
+  PanelPage(
+    'jadwal',
+    'Jadwal',
+    (_, _) => const SchedulePage(),
+    icon: 'calendar',
+    group: 'Operasional',
+    area: PanelArea.schedule,
+  ),
+  PanelPage(
+    'booking',
+    'Booking',
+    (id, query) => id == null
+        ? StudioBookingsPage(query: query['q'] ?? '')
+        : StudioBookingPage(id),
+    icon: 'ticket',
+    area: PanelArea.booking,
+  ),
+  PanelPage(
+    'check-in',
+    'Check-in',
+    (code, _) => CheckInPage(code: code),
+    icon: 'scan',
+    area: PanelArea.checkIn,
+  ),
 ];
-
-class _ComingSoon extends StatelessWidget {
-  const _ComingSoon();
-
-  @override
-  Widget build(BuildContext context) => const PanelScaffold(
-    title: 'Ringkasan',
-    children: [
-      EmptyPanel(
-        icon: 'clock',
-        title: 'Ringkasan belum tersedia',
-        text: 'Halaman ini dibuat di bagian berikutnya.',
-      ),
-    ],
-  );
-}

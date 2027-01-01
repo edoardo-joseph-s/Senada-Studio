@@ -176,6 +176,7 @@ class AdminState extends ChangeNotifier {
     _accounts[_key(account.email)] = account;
     if (remember) _rememberedEmails.add(_key(account.email));
     _account = account;
+    _studio = null;
     for (final m in members.where((m) => m.account.email == account.email)) {
       m
         ..account = account
@@ -294,7 +295,7 @@ class AdminState extends ChangeNotifier {
   final facilities = sampleOptions(['AC', 'Wi-Fi', 'Parkir', 'Operator']);
 
   int studiosIn(String area) =>
-      studios.where((s) => s.info.city.startsWith(area)).length;
+      studios.where((s) => s.published && s.info.city.startsWith(area)).length;
   final applications = sampleApplications();
   late final users = sampleUsers(bookings);
   final reviews = sampleReviews();
@@ -316,6 +317,53 @@ class AdminState extends ChangeNotifier {
   /// Perangkat contoh di Akun Saya.
   bool tabletSignedIn = true;
 
+  PanelStudio? _studio;
+
+  /// Studio milik akun yang masuk.
+  /// shortcut: staf selalu masuk ke studio pertama. Simpan studio di akunnya
+  /// saat data staf datang dari backend.
+  List<PanelStudio> get ownStudios {
+    final own = studios.where((s) => s.manager == _account?.name).toList();
+    return own.isEmpty ? [studios.first] : own;
+  }
+
+  /// Studio yang sedang dibuka di panel studio.
+  PanelStudio get studio => _studio ?? ownStudios.first;
+  void openStudio(String name) =>
+      change(() => _studio = ownStudios.firstWhere((s) => s.name == name));
+
+  /// Booking yang sudah dibayar di [studio].
+  List<PanelBooking> get studioBookings => bookings
+      .where((b) => b.paidAt != null && b.studio.slug == studio.slug)
+      .toList();
+
+  /// Sesi di [studio] pada tanggal [day], dari yang paling pagi.
+  List<PanelBooking> studioSessions(DateTime day) =>
+      studioBookings
+          .where(
+            (b) =>
+                b.status != OrderStatus.cancelled &&
+                b.start.dateOnly == day.dateOnly,
+          )
+          .toList()
+        ..sort((a, b) => a.start.compareTo(b.start));
+
+  /// Penyewa yang belum datang hari ini.
+  List<PanelBooking> get arrivalsToday =>
+      studioSessions(now())
+          .where((b) => b.status == OrderStatus.active && !b.isPlaying)
+          .toList();
+
+  final blocks = [
+    RoomBlock(
+      'akustika-space',
+      'Room 3',
+      DateTime(2026, 12, 27, 16),
+      DateTime(2026, 12, 27, 18),
+      'Servis AC',
+    ),
+  ];
+
   PanelBooking? booking(String? code) =>
       bookings.where((b) => b.code == code).firstOrNull;
   PanelRefund? refundOf(PanelBooking booking) =>
@@ -329,18 +377,38 @@ class AdminState extends ChangeNotifier {
     String room,
     DateTime start, {
     PanelBooking? except,
-  }) {
-    final end = start.add(const Duration(hours: sessionHours));
-    return !bookings.any(
-      (b) =>
-          b != except &&
-          b.status.holdsSlot &&
-          b.studio.panelName == studio.panelName &&
-          b.room == room &&
-          b.start.isBefore(end) &&
-          start.isBefore(b.end),
-    );
-  }
+  }) => !isTaken(
+    studio.slug,
+    room,
+    start,
+    start.add(const Duration(hours: sessionHours)),
+    except: except,
+  );
+
+  /// Ada booking atau jam yang diblokir di antara [from] dan [to].
+  bool isTaken(
+    String studio,
+    String room,
+    DateTime from,
+    DateTime to, {
+    PanelBooking? except,
+  }) =>
+      bookings.any(
+        (b) =>
+            b != except &&
+            b.status.holdsSlot &&
+            b.studio.slug == studio &&
+            b.room == room &&
+            b.start.isBefore(to) &&
+            from.isBefore(b.end),
+      ) ||
+      blocks.any(
+        (b) =>
+            b.studio == studio &&
+            b.room == room &&
+            b.from.isBefore(to) &&
+            from.isBefore(b.to),
+      );
 
   void cancelBooking(
     PanelBooking booking, {
@@ -409,10 +477,13 @@ class AdminState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Seperti [change], tapi dicatat di Log Aktivitas.
+  /// Seperti [change], tapi tindakan tim Senada dicatat di Log Aktivitas.
   void act(String text, String about, [VoidCallback? update]) => change(() {
     update?.call();
-    log.insert(0, LogEntry(now(), _account!.name, text, about));
+    final account = _account!;
+    if (account.role.team) {
+      log.insert(0, LogEntry(now(), account.name, text, about));
+    }
   });
 }
 

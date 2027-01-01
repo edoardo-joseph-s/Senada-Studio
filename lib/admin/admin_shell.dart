@@ -131,6 +131,7 @@ class _Sidebar extends StatelessWidget {
               ),
               child: SenadaLogo(size: 28),
             ),
+            if (!role.team) const _StudioSwitcher(),
             for (final page in role.team ? teamPages : studioPages)
               if (page.icon != null) ...[
                 if (page.group != null)
@@ -153,6 +154,73 @@ class _Sidebar extends StatelessWidget {
                 ),
               ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Pindah studio untuk pemilik yang punya lebih dari satu.
+class _StudioSwitcher extends StatelessWidget {
+  const _StudioSwitcher();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final admin = context.admin;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpace.lg),
+      child: PanelMenu(
+        width: 215,
+        options: [for (final studio in admin.ownStudios) studio.name],
+        onSelected: (name) {
+          admin.openStudio(name);
+          context.goTo('/');
+        },
+        builder: (open) => Semantics(
+          button: true,
+          label: 'Ganti studio',
+          child: Material(
+            color: colors.background,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.tag),
+              side: BorderSide(color: colors.borderStrong),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: open,
+              child: SizedBox(
+                height: 44,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+                  child: Row(
+                    spacing: AppSpace.sm,
+                    children: [
+                      AppIcon(
+                        'building',
+                        color: colors.textSecondary,
+                        size: 20,
+                      ),
+                      Expanded(
+                        child: Text(
+                          admin.studio.name,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.tableStrong.copyWith(
+                            color: colors.textPrimary,
+                          ),
+                        ),
+                      ),
+                      AppIcon(
+                        'chevron_down_small',
+                        color: colors.textSecondary,
+                        size: 16,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -394,7 +462,13 @@ class _Notices extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final team = context.admin.account!.role.team;
+    final admin = context.admin;
+    final notices = admin.account!.role.team
+        ? teamNotices
+        // Contohnya cuma ada untuk Akustika Space.
+        : admin.studio == admin.studios.first
+        ? studioNotices
+        : const <PanelNotice>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -408,7 +482,17 @@ class _Notices extends StatelessWidget {
             trailing: PanelLink('Tutup', onTap: () => Navigator.pop(context)),
           ),
         ),
-        for (final notice in team ? teamNotices : studioNotices) ...[
+        if (notices.isEmpty)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(
+              AppSpace.screen,
+              0,
+              AppSpace.screen,
+              AppSpace.screen,
+            ),
+            child: PanelText('Belum ada notifikasi.', muted: true),
+          ),
+        for (final notice in notices) ...[
           const Divider(),
           InkWell(
             onTap: () {

@@ -554,6 +554,7 @@ class PanelSearch extends StatelessWidget {
   const PanelSearch({
     super.key,
     required this.hint,
+    this.text = '',
     this.onChanged,
     this.onSubmitted,
     this.width = 280,
@@ -561,6 +562,9 @@ class PanelSearch extends StatelessWidget {
   });
 
   final String hint;
+
+  /// Isi awal.
+  final String text;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final double width;
@@ -584,9 +588,10 @@ class PanelSearch extends StatelessWidget {
         children: [
           AppIcon('search', color: colors.textSecondary, size: 20),
           Expanded(
-            child: TextField(
+            child: TextFormField(
+              initialValue: text,
               onChanged: onChanged,
-              onSubmitted: onSubmitted,
+              onFieldSubmitted: onSubmitted,
               textInputAction: TextInputAction.search,
               style: AppText.table.copyWith(color: colors.textPrimary),
               cursorColor: colors.accent,
