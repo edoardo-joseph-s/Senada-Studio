@@ -48,7 +48,7 @@ class _WriteReviewPageState extends State<WriteReviewPage> {
     context.app.addReview(
       widget.order,
       Review(
-        author: 'Raka Pratama',
+        author: context.app.name,
         when: 'Baru saja',
         stars: _stars,
         room: widget.order.room,

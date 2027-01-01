@@ -104,7 +104,7 @@ class NotificationsPage extends StatelessWidget {
           'SND-2012-041',
           (order) => order.review == null
               ? context.writeReview(order)
-              : context.openOrder(order),
+              : context.openMyReviews(),
         ),
       ),
       (

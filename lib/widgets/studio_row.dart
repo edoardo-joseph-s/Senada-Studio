@@ -24,14 +24,17 @@ class StudioRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: AppSpace.md),
         child: Row(
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.tag),
-              child: Image.asset(
-                studio.photo,
-                width: 64,
-                height: 64,
-                fit: BoxFit.cover,
-                excludeFromSemantics: true,
+            Opacity(
+              opacity: studio.isClosed ? 0.5 : 1,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.tag),
+                child: Image.asset(
+                  studio.photo,
+                  width: 64,
+                  height: 64,
+                  fit: BoxFit.cover,
+                  excludeFromSemantics: true,
+                ),
               ),
             ),
             const SizedBox(width: AppSpace.md),
@@ -59,7 +62,9 @@ class StudioRow extends StatelessWidget {
                     spacing: AppSpace.md,
                     children: [
                       Text(
-                        '${studio.priceLabel}/jam',
+                        studio.isClosed
+                            ? 'Sedang tidak tersedia'
+                            : '${studio.priceLabel}/jam',
                         style: AppText.label.copyWith(color: colors.accent),
                       ),
                       RatingLabel(studio),

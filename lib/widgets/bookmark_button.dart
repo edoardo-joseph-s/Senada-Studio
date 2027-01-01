@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/studio.dart';
+import '../pages/navigation.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import 'app_icon.dart';
@@ -22,7 +23,7 @@ class BookmarkButton extends StatelessWidget {
       toggled: saved,
       label: 'Simpan ${studio.name} ke Favorit',
       child: InkResponse(
-        onTap: () => context.app.toggleSaved(studio),
+        onTap: () => context.toggleSaved(studio),
         radius: 22,
         child: SizedBox.square(
           dimension: 44,

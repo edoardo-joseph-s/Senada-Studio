@@ -74,7 +74,9 @@ class AppTextField extends StatelessWidget {
             color: filled ? colors.surface : colors.background,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(
-                filled ? AppRadius.control : AppRadius.field,
+                filled && icon == null && lines == 1
+                    ? AppRadius.control
+                    : AppRadius.field,
               ),
               side: BorderSide(
                 color: filled ? colors.border : colors.borderStrong,

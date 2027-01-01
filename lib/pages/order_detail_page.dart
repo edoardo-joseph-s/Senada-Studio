@@ -90,7 +90,7 @@ class OrderDetailPage extends StatelessWidget {
           AppButton(
             'Merasa datang? Laporkan',
             style: AppButtonStyle.text,
-            onPressed: context.openSupport,
+            onPressed: () => context.openSupport(order: order),
           ),
       ],
     );
