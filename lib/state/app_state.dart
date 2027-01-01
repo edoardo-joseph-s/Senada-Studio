@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../data/sample_orders.dart';
+import '../data/sample_studios.dart';
 import '../models/dates.dart';
 import '../models/order.dart';
 import '../models/review.dart';
@@ -33,7 +34,15 @@ class AppState extends ChangeNotifier {
 
   /// Akun yang diblokir admin tidak bisa booking.
   bool blocked = false;
-  final saved = <Studio>{};
+  final saved = {
+    SampleStudios.akustika,
+    SampleStudios.bintaro,
+    SampleStudios.kemang,
+    SampleStudios.nadaKita,
+  };
+
+  /// Judul notifikasi yang sudah dibuka.
+  final readNotifications = <String>{};
 
   /// Kota yang dipilih di Pilih Lokasi.
   String city = 'Jakarta Barat';
@@ -73,6 +82,11 @@ class AppState extends ChangeNotifier {
 
   void toggleSaved(Studio studio) {
     if (!saved.remove(studio)) saved.add(studio);
+    notifyListeners();
+  }
+
+  void markRead(String notification) {
+    readNotifications.add(notification);
     notifyListeners();
   }
 

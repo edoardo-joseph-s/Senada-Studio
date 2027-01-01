@@ -5,6 +5,7 @@ import '../models/studio.dart';
 import '../state/app_state.dart';
 import '../widgets/app_tab_bar.dart';
 import '../widgets/overlays.dart';
+import 'order_detail_page.dart';
 import 'payment_page.dart';
 import 'refund_page.dart';
 import 'schedule_page.dart';
@@ -50,6 +51,10 @@ extension AppNavigation on BuildContext {
     Navigator.of(this).popUntil((route) => route.isFirst);
     if (message != null) toast(message, icon: icon);
   }
+
+  void openOrder(Order order) => push(OrderDetailPage(order));
+
+  void openTerms() => comingSoon('Syarat & Ketentuan');
 
   void openSupport() => comingSoon('Kirim Pertanyaan');
 

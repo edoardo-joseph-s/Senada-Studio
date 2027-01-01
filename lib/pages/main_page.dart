@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../state/app_state.dart';
 import '../widgets/app_tab_bar.dart';
 import '../widgets/overlays.dart';
+import 'favorites_page.dart';
 import 'home_page.dart';
 import 'orders_page.dart';
 
@@ -17,14 +18,18 @@ class MainPage extends StatelessWidget {
       bottomNavigationBar: AppTabBar(
         active: app.tab,
         onSelected: (tab) {
-          if (tab == AppTab.home || tab == AppTab.orders) {
-            app.selectTab(tab);
-          } else {
+          if (tab == AppTab.profile) {
             context.comingSoon(tab.label);
+          } else {
+            app.selectTab(tab);
           }
         },
       ),
-      body: app.tab == AppTab.orders ? const OrdersPage() : const HomePage(),
+      body: switch (app.tab) {
+        AppTab.orders => const OrdersPage(),
+        AppTab.favorites => const FavoritesPage(),
+        _ => const HomePage(),
+      },
     );
   }
 }
