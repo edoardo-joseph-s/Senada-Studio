@@ -16,7 +16,7 @@ Future<AppState> pumpPage(
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearAllTestValues);
-  final app = state ?? AppState();
+  final app = (state ?? AppState())..termsShown = true;
   await tester.pumpWidget(
     AppScope(
       key: UniqueKey(),

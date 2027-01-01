@@ -233,7 +233,7 @@ class _StudioDetailPageState extends State<StudioDetailPage> {
                       saved ? 'bookmark_filled' : 'bookmark',
                       label: 'Simpan ${studio.name} ke Favorit',
                       circled: true,
-                      onPressed: () => context.app.toggleSaved(studio),
+                      onPressed: () => context.toggleSaved(studio),
                     ),
                   ],
                 ),

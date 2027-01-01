@@ -52,11 +52,11 @@ void main() {
     expect(isSaved(), isFalse);
   });
 
-  testWidgets('tab yang belum ada memberi tahu user', (tester) async {
+  testWidgets('tab Profil terbuka', (tester) async {
     await pumpPage(tester, const MainPage());
     await tester.tap(find.text('Profil'));
     await tester.pump();
-    expect(find.text('Halaman Profil belum tersedia'), findsOneWidget);
+    expect(find.text('Versi 1.0.0'), findsOneWidget);
   });
 
   testWidgets('muat di semua ukuran layar', (tester) async {

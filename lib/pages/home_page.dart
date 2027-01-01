@@ -19,6 +19,7 @@ import 'filter_sheet.dart';
 import 'location_sheet.dart';
 import 'map_page.dart';
 import 'navigation.dart';
+import 'notifications_page.dart';
 import 'search_page.dart';
 import 'search_results_page.dart';
 
@@ -91,7 +92,7 @@ class HomePage extends StatelessWidget {
             'bell',
             label: 'Notifikasi',
             circled: true,
-            onPressed: () => context.comingSoon('Notifikasi'),
+            onPressed: () => context.push(const NotificationsPage()),
           ),
         ],
       ),

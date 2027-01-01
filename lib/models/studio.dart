@@ -13,6 +13,7 @@ class Studio {
     this.reviewCount = 0,
     this.minCapacity,
     this.capacity = 0,
+    this.highlight,
     this.slots = const [],
     this.address = 'Jl. Kemanggisan Raya No. 45, Palmerah, Jakarta Barat',
     this.manager,
@@ -36,6 +37,9 @@ class Studio {
   final int reviewCount;
   final int? minCapacity;
   final int capacity;
+
+  /// Kelebihan yang tampil di kartu Favorit, mis. `Drum Set`.
+  final String? highlight;
   final Set<String> categories;
   final Set<String> facilities;
 
@@ -65,6 +69,7 @@ class Studio {
     minCapacity: minCapacity,
     capacity: capacity,
     photo: photo,
+    highlight: highlight,
     slots: slots,
     categories: categories,
     facilities: facilities,
