@@ -87,7 +87,10 @@ class _StudiosPageState extends State<StudiosPage> {
           'Kami kirim tautan pendaftaran mitra lewat email. Tautan berlaku '
           '3 hari.',
       confirm: 'Kirim Undangan',
-      canConfirm: () => name.trim().isNotEmpty && isEmail(email),
+      canConfirm: () =>
+          name.trim().isNotEmpty &&
+          isEmail(email) &&
+          admin.canInviteOwner(email),
       children: (_, update) => [
         PanelField(
           'Nama studio',
@@ -100,6 +103,9 @@ class _StudiosPageState extends State<StudiosPage> {
         PanelField(
           'Email pengelola',
           hint: 'nama@email.example',
+          error: admin.canInviteOwner(email)
+              ? null
+              : 'Email ini sudah dipakai staf atau tim Senada.',
           onChanged: (text) {
             email = text;
             update();
@@ -108,7 +114,7 @@ class _StudiosPageState extends State<StudiosPage> {
       ],
     );
     if (!sent || !mounted) return;
-    admin.act('Mengundang studio ${name.trim()}', 'Studio');
+    admin.inviteStudio(name.trim(), email);
     context.toast('Undangan terkirim');
   }
 
@@ -332,6 +338,7 @@ class _ApplicationCard extends StatelessWidget {
     admin.act('Menolak pengajuan ${application.name}', 'Studio', () {
       application
         ..status = ApplicationStatus.rejected
+        ..reviewedAt = admin.now()
         ..message = reason.trim();
     });
     context.toast('Pengajuan ditolak');
@@ -339,11 +346,6 @@ class _ApplicationCard extends StatelessWidget {
 
   Future<void> _askFix(BuildContext context) async {
     final admin = context.admin;
-    const fixes = [
-      'Tambah 2 foto room',
-      'Verifikasi rekening',
-      'Perbarui alamat',
-    ];
     final chosen = <String>{};
     var message = '';
     final confirmed = await showPanelDialog(
@@ -353,7 +355,7 @@ class _ApplicationCard extends StatelessWidget {
       confirm: 'Kirim',
       canConfirm: () => chosen.isNotEmpty && message.trim().isNotEmpty,
       children: (_, update) => [
-        for (final fix in fixes)
+        for (final fix in StudioApplication.fixSteps.keys)
           CheckRow(
             fix,
             value: chosen.contains(fix),
@@ -377,6 +379,7 @@ class _ApplicationCard extends StatelessWidget {
     admin.act('Meminta perbaikan ${application.name}', 'Studio', () {
       application
         ..status = ApplicationStatus.needsFix
+        ..reviewedAt = admin.now()
         ..fixes = chosen.toList()
         ..message = message.trim();
     });
@@ -412,7 +415,7 @@ class _ApplicationCard extends StatelessWidget {
               StatusKind.waiting,
             ),
       children: [
-        PhotoRow(samplePhotos.take(a.photos).toList()),
+        PhotoRow(a.photos),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: AppSpace.xxl,
@@ -420,13 +423,13 @@ class _ApplicationCard extends StatelessWidget {
             column([
               ('Pengelola', a.manager),
               ('Alamat', a.address),
-              ('Room', a.rooms),
-              ('Harga mulai', '${rupiah(a.pricePerHour)} / jam'),
+              ('Room', a.roomSummary),
+              ('Harga mulai', '${rupiah(a.lowestPrice)} / jam'),
             ]),
             column([
               ('Kategori', a.categories.join(', ')),
-              ('Jam buka', '10:00–22:00'),
-              ('Fasilitas', 'AC, Wi-Fi'),
+              ('Jam buka', a.hours),
+              ('Fasilitas', a.facilities.join(', ')),
               (
                 'Rekening',
                 a.checked.contains(StudioApplication.accountCheck)
@@ -448,8 +451,10 @@ class _ApplicationCard extends StatelessWidget {
             for (final check in StudioApplication.checks)
               CheckRow(
                 check,
-                text: check == StudioApplication.photoCheck && a.photos < 6
-                    ? 'Baru ada ${a.photos} foto'
+                text:
+                    check == StudioApplication.photoCheck &&
+                        a.photos.length < StudioApplication.minPhotos
+                    ? 'Baru ada ${a.photos.length} foto'
                     : null,
                 value: a.checked.contains(check),
                 onChanged: admin.access(PanelArea.studios) == PanelAccess.edit

@@ -15,35 +15,13 @@ import '../widgets/panel_dialog.dart';
 import '../widgets/panel_parts.dart';
 import '../widgets/panel_table.dart';
 
-/// Rekening yang sedang diisi.
-class AccountDraft {
-  static const _choose = 'Pilih bank';
-  static const banks = [_choose, 'BCA', 'BNI', 'BRI', 'Mandiri', 'BSI'];
-
-  String bank = banks.first;
-  String number = '';
-  String owner = '';
-
-  String? get bankProblem => bank == _choose ? 'Wajib diisi.' : null;
-  String? get numberProblem => number.isEmpty
-      ? 'Wajib diisi.'
-      : RegExp(r'^\d{8,16}$').hasMatch(number)
-      ? null
-      : 'Nomor rekening 8–16 angka.';
-  String? get ownerProblem => owner.trim().isEmpty ? 'Wajib diisi.' : null;
-  bool get valid =>
-      bankProblem == null && numberProblem == null && ownerProblem == null;
-
-  /// `BCA •••• 4321`
-  String get masked => '$bank •••• ${number.substring(number.length - 4)}';
-}
-
 class AccountFields extends StatelessWidget {
   const AccountFields(
     this.draft, {
     super.key,
     required this.tried,
     required this.onChanged,
+    this.paired = false,
   });
 
   final AccountDraft draft;
@@ -52,44 +30,50 @@ class AccountFields extends StatelessWidget {
   final bool tried;
   final VoidCallback onChanged;
 
+  /// Bank dan nomornya sebaris.
+  final bool paired;
+
   @override
-  Widget build(BuildContext context) => Column(
-    spacing: AppSpace.lg,
-    children: [
-      PanelSelect(
-        'Bank',
-        AccountDraft.banks,
-        selected: draft.bank,
-        error: tried ? draft.bankProblem : null,
-        onSelected: (bank) {
-          draft.bank = bank;
-          onChanged();
-        },
-      ),
-      PanelField(
-        'Nomor rekening',
-        text: draft.number,
-        hint: 'Ketik nomor rekening',
-        number: true,
-        maxLength: 16,
-        error: tried ? draft.numberProblem : null,
-        onChanged: (text) {
-          draft.number = text;
-          onChanged();
-        },
-      ),
-      PanelField(
-        'Nama pemilik',
-        text: draft.owner,
-        hint: 'Sama persis dengan di rekening',
-        error: requiredError(tried, draft.owner),
-        onChanged: (text) {
-          draft.owner = text;
-          onChanged();
-        },
-      ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final bank = PanelSelect(
+      'Bank',
+      AccountDraft.banks,
+      selected: draft.bank,
+      error: tried ? draft.bankProblem : null,
+      onSelected: (bank) {
+        draft.bank = bank;
+        onChanged();
+      },
+    );
+    final number = PanelField(
+      'Nomor rekening',
+      text: draft.number,
+      hint: 'Ketik nomor rekening',
+      number: true,
+      maxLength: 16,
+      error: tried ? draft.numberProblem : null,
+      onChanged: (text) {
+        draft.number = text;
+        onChanged();
+      },
+    );
+    return Column(
+      spacing: AppSpace.lg,
+      children: [
+        if (paired) FieldPair(bank, number) else ...[bank, number],
+        PanelField(
+          'Nama pemilik',
+          text: draft.owner,
+          hint: 'Sama persis dengan di rekening',
+          error: requiredError(tried, draft.owner),
+          onChanged: (text) {
+            draft.owner = text;
+            onChanged();
+          },
+        ),
+      ],
+    );
+  }
 }
 
 Future<void> changeAccount(BuildContext context) async {

@@ -6,6 +6,7 @@ import 'admin_shell.dart';
 import 'admin_state.dart';
 import 'pages/auth_page.dart';
 import 'panel_pages.dart';
+import 'studio/partner_page.dart';
 import 'widgets/panel_parts.dart';
 
 class AdminApp extends StatelessWidget {
@@ -49,6 +50,10 @@ class _Gate extends StatelessWidget {
 
     final parts = uri.pathSegments;
     final slug = parts.firstOrNull ?? '';
+    if (admin.mustRegister ||
+        slug == 'daftar' && account.role == PanelRole.owner) {
+      return const PartnerPage();
+    }
     final page = (account.role.team ? teamPages : studioPages)
         .where((page) => page.slug == slug)
         .firstOrNull;

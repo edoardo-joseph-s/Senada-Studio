@@ -20,7 +20,7 @@ import '../widgets/panel_dialog.dart';
 import '../widgets/panel_parts.dart';
 import '../widgets/panel_table.dart';
 
-const minPhotos = 6;
+const minPhotos = StudioApplication.minPhotos;
 
 /// Pilihan yang bisa lebih dari satu, mis. fasilitas.
 class ChipField extends StatelessWidget {
@@ -30,9 +30,11 @@ class ChipField extends StatelessWidget {
     super.key,
     required this.selected,
     required this.onChanged,
+    this.error,
   });
 
   final String label;
+  final String? error;
   final Iterable<String> options;
   final Set<String> selected;
   final VoidCallback onChanged;
@@ -61,6 +63,11 @@ class ChipField extends StatelessWidget {
             ),
         ],
       ),
+      if (error != null)
+        Text(
+          error!,
+          style: AppText.caption.copyWith(color: context.colors.error),
+        ),
     ],
   );
 }
@@ -136,6 +143,7 @@ class PhotoPicker extends StatelessWidget {
             onTap: () {
               photos.add(samplePhotos[photos.length % samplePhotos.length]);
               onChanged();
+              context.toast('Foto terpasang');
             },
             child: const Padding(
               padding: EdgeInsets.all(AppSpace.xl),

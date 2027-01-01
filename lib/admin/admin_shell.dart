@@ -164,6 +164,8 @@ class _Sidebar extends StatelessWidget {
 class _StudioSwitcher extends StatelessWidget {
   const _StudioSwitcher();
 
+  static const _addStudio = 'Tambah studio lain';
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -172,8 +174,12 @@ class _StudioSwitcher extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: AppSpace.lg),
       child: PanelMenu(
         width: 215,
-        options: [for (final studio in admin.ownStudios) studio.name],
+        options: [
+          for (final studio in admin.ownStudios) studio.name,
+          if (admin.account!.role == PanelRole.owner) _addStudio,
+        ],
         onSelected: (name) {
+          if (name == _addStudio) return context.goTo('/daftar');
           admin.openStudio(name);
           context.goTo('/');
         },

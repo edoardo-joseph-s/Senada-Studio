@@ -15,6 +15,8 @@ const panelAccounts = [
   PanelAccount('Sekar Wulandari', 'sekar@email.example', PanelRole.manager),
   PanelAccount('Rani Puspita', 'rani@email.example', PanelRole.reception),
   PanelAccount('Doni Saputra', 'doni@email.example', PanelRole.operator),
+  // Calon mitra, pengajuan studionya masih diperiksa.
+  PanelAccount('Tono Wibowo', 'tono@email.example', PanelRole.owner),
 ];
 
 /// Akun aplikasi penyewa, tidak boleh masuk ke panel.
