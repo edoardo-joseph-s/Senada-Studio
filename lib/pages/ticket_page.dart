@@ -35,7 +35,12 @@ class TicketPage extends StatelessWidget {
           children: [
             _session(context),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.lg,
+                AppSpace.lg,
+                AppSpace.lg,
+                AppSpace.sm,
+              ),
               child: GestureDetector(
                 // shortcut: di prototipe, menekan QR dianggap sudah discan
                 // resepsionis. Ganti dengan status dari server.
@@ -47,7 +52,12 @@ class TicketPage extends StatelessWidget {
             ),
             const TicketTear(),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.lg,
+                AppSpace.sm,
+                AppSpace.lg,
+                AppSpace.lg,
+              ),
               child: OrderSummary(
                 order,
                 showSchedule: false,

@@ -40,6 +40,7 @@ class _HelpPageState extends State<HelpPage> {
     final colors = context.colors;
     return AppPage(
       title: 'Pusat Bantuan',
+      padding: AppPage.listPadding,
       children: [
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -48,6 +49,7 @@ class _HelpPageState extends State<HelpPage> {
               'Pertanyaan Umum',
               style: AppText.subtitle.copyWith(color: colors.textPrimary),
             ),
+            const SizedBox(height: AppSpace.xs),
             for (final (index, MapEntry(key: question, value: answer))
                 in _questions.entries.indexed) ...[
               if (index > 0) const Divider(),

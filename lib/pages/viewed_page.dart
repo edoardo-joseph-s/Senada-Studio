@@ -16,13 +16,15 @@ class ViewedPage extends StatelessWidget {
     final today = app.now().dateOnly;
     return AppPage(
       title: 'Terakhir Dilihat',
+      padding: AppPage.listPadding,
+      empty: app.viewed.isEmpty
+          ? const EmptyState(
+              icon: 'eye',
+              title: 'Belum ada studio',
+              message: 'Studio yang kamu buka bakal muncul di sini.',
+            )
+          : null,
       children: [
-        if (app.viewed.isEmpty)
-          const EmptyState(
-            icon: 'eye',
-            title: 'Belum ada studio',
-            message: 'Studio yang kamu buka bakal muncul di sini.',
-          ),
         for (final (title, items) in [
           ('Hari ini', app.viewed.where((v) => v.at.dateOnly == today)),
           ('Kemarin', app.viewed.where((v) => v.at.dateOnly != today)),
@@ -39,7 +41,10 @@ class ViewedPage extends StatelessWidget {
                 ),
                 for (final (index, item) in items.indexed) ...[
                   if (index > 0) const Divider(),
-                  StudioRow(item.studio),
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpace.xs),
+                    child: StudioRow(item.studio),
+                  ),
                 ],
               ],
             ),

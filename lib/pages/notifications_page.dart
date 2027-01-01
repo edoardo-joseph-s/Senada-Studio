@@ -136,18 +136,16 @@ class NotificationsPage extends StatelessWidget {
     return AppPage(
       title: 'Notifikasi',
       padding: const EdgeInsets.only(top: AppSpace.sm, bottom: AppSpace.xl),
-      children: [
-        if (notices.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: AppSpace.screen),
-            child: EmptyState(
+      empty: notices.isEmpty
+          ? const EmptyState(
               icon: 'bell',
               title: 'Belum ada notifikasi',
               message:
                   'Pengingat jadwal, status pembayaran, dan kabar refund bakal '
                   'muncul di sini.',
-            ),
-          ),
+            )
+          : null,
+      children: [
         for (final (title, items) in [
           ('Hari Ini', notices.where((n) => n.at.dateOnly == today)),
           ('Sebelumnya', notices.where((n) => n.at.dateOnly != today)),

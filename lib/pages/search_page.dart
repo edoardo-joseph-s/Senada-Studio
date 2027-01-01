@@ -56,10 +56,13 @@ class SearchPage extends StatelessWidget {
                     ),
                   ),
                   for (final query in recent)
-                    MenuRow(
-                      icon: 'clock',
-                      label: query,
-                      onTap: () => _search(context, query),
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpace.xs),
+                      child: MenuRow(
+                        icon: 'clock',
+                        label: query,
+                        onTap: () => _search(context, query),
+                      ),
                     ),
                 ],
               ),

@@ -10,6 +10,9 @@ import 'package:senada_studio/pages/reschedule_page.dart';
 import 'package:senada_studio/pages/ticket_page.dart';
 import 'package:senada_studio/pages/write_review_page.dart';
 import 'package:senada_studio/state/app_state.dart';
+import 'package:senada_studio/widgets/app_button.dart';
+import 'package:senada_studio/widgets/app_tab_bar.dart';
+import 'package:senada_studio/widgets/overlays.dart';
 
 import 'helpers.dart';
 
@@ -179,5 +182,27 @@ void main() {
       await expectFits(tester, page, state: app);
     }
     app.setStatus(app.orders.last, OrderStatus.expired);
+  });
+
+  testWidgets('tombol kartu rata kanan dan pesan kosong di tengah', (
+    tester,
+  ) async {
+    // Font tes lebih lebar dari Figtree, di layar 390 tombolnya turun baris.
+    await pumpPage(
+      tester,
+      const MainPage(),
+      state: app,
+      size: const Size(500, 844),
+    );
+    final button = find.widgetWithText(AppButton, 'Lihat E-Ticket');
+    expect(tester.getRect(button).right, closeTo(500 - 20 - 16, 2));
+
+    app.orders.clear();
+    await pumpPage(tester, const MainPage(), state: app);
+    final empty = tester.getRect(find.byType(EmptyState));
+    final tabs = tester.getRect(find.text('Riwayat')).bottom;
+    final bar = tester.getRect(find.byType(AppTabBar)).top;
+    expect(empty.top - tabs, greaterThan(80));
+    expect(bar - empty.bottom, greaterThan(80));
   });
 }

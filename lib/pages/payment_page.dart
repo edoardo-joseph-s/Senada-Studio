@@ -107,7 +107,12 @@ class PaymentPage extends StatelessWidget {
           TicketFrame(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.lg,
+                  AppSpace.lg,
+                  AppSpace.lg,
+                  AppSpace.sm,
+                ),
                 child: OrderSummary(
                   order,
                   pill: StatusPill('Lunas', color: colors.success),
@@ -116,7 +121,12 @@ class PaymentPage extends StatelessWidget {
               ),
               const TicketTear(),
               const Padding(
-                padding: EdgeInsets.fromLTRB(16, 8, 16, 16),
+                padding: EdgeInsets.fromLTRB(
+                  AppSpace.lg,
+                  AppSpace.sm,
+                  AppSpace.lg,
+                  AppSpace.lg,
+                ),
                 child: CheckInQr(size: 132),
               ),
             ],
@@ -292,7 +302,10 @@ class _QrCodeState extends State<_QrCode> {
   Widget _qrError(BuildContext context) {
     final colors = context.colors;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(0, 20, 0, 40),
+      padding: const EdgeInsets.only(
+        top: AppSpace.xxl,
+        bottom: AppSpace.xxl + AppSpace.sm,
+      ),
       child: Column(
         spacing: AppSpace.xs,
         children: [

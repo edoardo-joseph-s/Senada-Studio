@@ -29,9 +29,9 @@ class _FavoritesPageState extends State<FavoritesPage> {
   @override
   Widget build(BuildContext context) {
     final app = context.app;
-    final Widget body;
+    EmptyState? empty;
     if (!app.signedIn) {
-      body = EmptyState(
+      empty = EmptyState(
         icon: 'bookmark',
         title: 'Kamu belum masuk',
         message: 'Masuk buat simpan studio yang kamu suka.',
@@ -39,7 +39,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
         onAction: app.signIn,
       );
     } else if (app.saved.isEmpty) {
-      body = EmptyState(
+      empty = EmptyState(
         icon: 'bookmark',
         title: 'Belum ada favorit',
         message:
@@ -48,24 +48,16 @@ class _FavoritesPageState extends State<FavoritesPage> {
         action: 'Cari Studio',
         onAction: context.goHome,
       );
-    } else {
-      body = Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpace.md,
-        children: [
-          for (final studio in _sort?.apply(app.saved) ?? app.saved)
-            _FavoriteCard(studio),
-        ],
-      );
     }
     return AppPage(
       title: 'Favorit',
       showBack: false,
       headerLine: true,
       spacing: AppSpace.lg,
+      empty: empty,
       padding: const EdgeInsets.only(top: AppSpace.lg, bottom: AppSpace.xl),
       children: [
-        if (app.signedIn && app.saved.isNotEmpty)
+        if (empty == null) ...[
           HorizontalList(
             gap: AppSpace.sm,
             children: [
@@ -77,10 +69,18 @@ class _FavoritesPageState extends State<FavoritesPage> {
                 ),
             ],
           ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen),
-          child: body,
-        ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: AppSpace.md,
+              children: [
+                for (final studio in _sort?.apply(app.saved) ?? app.saved)
+                  _FavoriteCard(studio),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -177,36 +177,35 @@ class _FavoriteCard extends StatelessWidget {
           ),
           Text(_details, style: caption),
           const Divider(),
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: AppSpace.sm,
+            runSpacing: AppSpace.sm,
             children: [
-              Expanded(
-                child: Wrap(
-                  spacing: AppSpace.xs,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      studio.priceLabel,
-                      style: AppText.subtitle.copyWith(color: colors.accent),
+              Wrap(
+                spacing: AppSpace.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    studio.priceLabel,
+                    style: AppText.subtitle.copyWith(color: colors.accent),
+                  ),
+                  Text('/ jam', style: caption),
+                ],
+              ),
+              studio.isClosed
+                  ? AppButton.outline(
+                      'Lihat Studio',
+                      onPressed: () => context.openStudio(studio),
+                    )
+                  : AppButton(
+                      studio.slots.isEmpty ? 'Cek Besok' : 'Pilih Jadwal',
+                      style: studio.slots.isEmpty
+                          ? AppButtonStyle.outline
+                          : AppButtonStyle.primary,
+                      onPressed: () => context.bookStudio(studio),
                     ),
-                    Text('/ jam', style: caption),
-                  ],
-                ),
-              ),
-              Flexible(
-                child: studio.isClosed
-                    ? AppButton.outline(
-                        'Lihat Studio',
-                        onPressed: () => context.openStudio(studio),
-                      )
-                    : AppButton(
-                        studio.slots.isEmpty ? 'Cek Besok' : 'Pilih Jadwal',
-                        style: studio.slots.isEmpty
-                            ? AppButtonStyle.outline
-                            : AppButtonStyle.primary,
-                        onPressed: () => context.bookStudio(studio),
-                      ),
-              ),
             ],
           ),
         ],

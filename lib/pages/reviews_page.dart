@@ -45,6 +45,13 @@ class _ReviewsPageState extends State<ReviewsPage> {
       headerLine: true,
       padding: const EdgeInsets.symmetric(vertical: AppSpace.lg),
       spacing: AppSpace.lg,
+      empty: reviews.isEmpty
+          ? const EmptyState(
+              icon: 'star_outline',
+              title: 'Belum ada ulasan',
+              message: 'Coba pilih filter lain.',
+            )
+          : null,
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen),
@@ -72,23 +79,21 @@ class _ReviewsPageState extends State<ReviewsPage> {
               ),
           ],
         ),
-        if (reviews.isEmpty)
-          const EmptyState(
-            icon: 'star_outline',
-            title: 'Belum ada ulasan',
-            message: 'Coba pilih filter lain.',
-          ),
         for (final (index, review) in reviews.indexed)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (index > 0) ...[
+                if (index == 0)
+                  const SizedBox(height: AppSpace.sm)
+                else ...[
                   const Divider(),
                   const SizedBox(height: AppSpace.lg),
                 ],
                 ReviewCard(review, room: widget.studio.room),
+                // Balasan studio sudah punya jaraknya sendiri.
+                if (review.reply == null) const SizedBox(height: AppSpace.lg),
                 Align(
                   alignment: Alignment.centerRight,
                   child: InkWell(

@@ -87,13 +87,16 @@ class _StudioDetailPageState extends State<StudioDetailPage> {
       body: SafeArea(
         bottom: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.only(bottom: 32),
+          padding: const EdgeInsets.only(bottom: AppSpace.xxl),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: AppSpace.xl,
             children: [
-              _gallery(context),
-              _info(context),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: AppSpace.lg,
+                children: [_gallery(context), _info(context)],
+              ),
               _stats(context),
               _section(
                 'Tentang Studio',
@@ -106,6 +109,7 @@ class _StudioDetailPageState extends State<StudioDetailPage> {
               _section(
                 'Alat di ruangan',
                 _iconGrid(SampleDetails.highlights, 2),
+                spacing: AppSpace.lg,
                 onAction: () => context.push(EquipmentPage(studio)),
               ),
               _divider,
@@ -119,6 +123,7 @@ class _StudioDetailPageState extends State<StudioDetailPage> {
                   ])
                     if (studio.facilities.contains(item.$2)) item,
                 ], 3),
+                spacing: AppSpace.lg,
               ),
               _divider,
               _section(
@@ -135,6 +140,7 @@ class _StudioDetailPageState extends State<StudioDetailPage> {
               _section(
                 'Ulasan',
                 ReviewCard(SampleDetails.reviews.first, room: studio.room),
+                spacing: AppSpace.lg,
                 onAction: _openReviews,
               ),
               _divider,
@@ -165,10 +171,11 @@ class _StudioDetailPageState extends State<StudioDetailPage> {
     VoidCallback? onAction,
     String action = 'Lihat semua',
     bool showArrow = false,
+    double spacing = AppSpace.md,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: AppSpace.md,
+      spacing: spacing,
       children: [
         SectionHeader(
           title: title,
@@ -357,7 +364,6 @@ class _StudioDetailPageState extends State<StudioDetailPage> {
   Widget _stats(BuildContext context) {
     final colors = context.colors;
     Widget stat(String label, String value) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
       spacing: AppSpace.xs,
       children: [
         Text(
@@ -417,7 +423,7 @@ class _StudioDetailPageState extends State<StudioDetailPage> {
                   child: i >= items.length
                       ? const SizedBox.shrink()
                       : Row(
-                          spacing: AppSpace.sm,
+                          spacing: AppSpace.md,
                           children: [
                             AppIcon(items[i].$1, color: colors.textPrimary),
                             Expanded(

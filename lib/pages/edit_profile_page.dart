@@ -89,6 +89,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
     final valid = _name!.text.trim().isNotEmpty && _phoneValid;
     return AppPage(
       title: 'Edit Profil',
+      padding: AppPage.listPadding,
       bottom: AppButton('Simpan Perubahan', onPressed: valid ? _save : null),
       children: [
         Column(

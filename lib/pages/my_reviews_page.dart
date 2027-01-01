@@ -37,14 +37,16 @@ class MyReviewsPage extends StatelessWidget {
     ]..sort((a, b) => b.date.compareTo(a.date));
     return AppPage(
       title: 'Ulasan Saya',
+      padding: AppPage.listPadding,
+      empty: waiting.isEmpty && reviews.isEmpty
+          ? const EmptyState(
+              icon: 'star_outline',
+              title: 'Belum ada ulasan',
+              message:
+                  'Ulasan bisa kamu tulis setelah sesi pertama kamu selesai.',
+            )
+          : null,
       children: [
-        if (waiting.isEmpty && reviews.isEmpty)
-          const EmptyState(
-            icon: 'star_outline',
-            title: 'Belum ada ulasan',
-            message:
-                'Ulasan bisa kamu tulis setelah sesi pertama kamu selesai.',
-          ),
         if (waiting.isNotEmpty)
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

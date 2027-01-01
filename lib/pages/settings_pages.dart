@@ -8,13 +8,6 @@ import '../widgets/order_parts.dart';
 import '../widgets/overlays.dart';
 import '../widgets/switch_row.dart';
 
-const _pagePadding = EdgeInsets.fromLTRB(
-  AppSpace.screen,
-  AppSpace.lg,
-  AppSpace.screen,
-  AppSpace.xl,
-);
-
 class NotificationSettingsPage extends StatelessWidget {
   const NotificationSettingsPage({super.key});
 
@@ -38,7 +31,7 @@ class NotificationSettingsPage extends StatelessWidget {
     final app = context.app;
     return AppPage(
       title: 'Pengaturan Notifikasi',
-      padding: _pagePadding,
+      padding: AppPage.listPadding,
       children: [
         for (final MapEntry(key: title, value: settings) in _groups.entries)
           SettingsGroup(title, [
@@ -63,7 +56,7 @@ class SecurityPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppPage(
       title: 'Keamanan Akun',
-      padding: _pagePadding,
+      padding: AppPage.listPadding,
       children: [
         SettingsGroup('Info Masuk', [
           Padding(

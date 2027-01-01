@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
 import 'app_button.dart';
+import 'overlays.dart';
 
 /// Kerangka halaman: header judul di tengah, isi yang bisa digulir, dan bar
 /// tombol di bawah.
@@ -22,7 +23,16 @@ class AppPage extends StatelessWidget {
       AppSpace.xl,
     ),
     this.spacing = AppSpace.xl,
+    this.empty,
   });
+
+  /// Jarak untuk halaman daftar dan teks, sedikit lebih longgar di atas.
+  static const listPadding = EdgeInsets.fromLTRB(
+    AppSpace.screen,
+    AppSpace.lg,
+    AppSpace.screen,
+    AppSpace.xl,
+  );
 
   final String title;
   final String? subtitle;
@@ -34,6 +44,9 @@ class AppPage extends StatelessWidget {
   final double spacing;
   final List<Widget> children;
 
+  /// Tampil di tengah sisa layar, di bawah [children].
+  final EmptyState? empty;
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -44,13 +57,21 @@ class AppPage extends StatelessWidget {
           children: [
             _header(context),
             Expanded(
-              child: SingleChildScrollView(
-                padding: padding,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: spacing,
-                  children: children,
-                ),
+              child: CustomScrollView(
+                slivers: [
+                  if (children.isNotEmpty)
+                    SliverPadding(
+                      padding: padding,
+                      sliver: SliverToBoxAdapter(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: spacing,
+                          children: children,
+                        ),
+                      ),
+                    ),
+                  if (empty != null) SliverEmpty(empty!),
+                ],
               ),
             ),
           ],
@@ -63,9 +84,11 @@ class AppPage extends StatelessWidget {
     final colors = context.colors;
     return Container(
       constraints: const BoxConstraints(minHeight: 60),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.screen,
-        vertical: AppSpace.sm,
+      padding: EdgeInsets.fromLTRB(
+        AppSpace.screen,
+        AppSpace.sm,
+        AppSpace.screen,
+        subtitle == null ? AppSpace.sm : AppSpace.md,
       ),
       decoration: headerLine
           ? BoxDecoration(

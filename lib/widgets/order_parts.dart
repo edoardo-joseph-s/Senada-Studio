@@ -148,15 +148,29 @@ class CountdownRow extends StatelessWidget {
 }
 
 class PriceCard extends StatelessWidget {
-  const PriceCard(this.pricing, {super.key, this.extra = const []});
+  const PriceCard(
+    this.pricing, {
+    super.key,
+    this.extra = const [],
+    this.footer,
+  });
 
   final Pricing pricing;
   final List<Widget> extra;
+
+  /// Tombol teks di dasar kartu. Jarak bawahnya sudah ada di dalam tombol.
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     return AppCard(
+      padding: EdgeInsets.fromLTRB(
+        AppSpace.lg,
+        AppSpace.lg,
+        AppSpace.lg,
+        footer == null ? AppSpace.lg : AppSpace.xxs,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: AppSpace.xs,
@@ -184,6 +198,13 @@ class PriceCard extends StatelessWidget {
             valueColor: colors.accent,
           ),
           ...extra,
+          if (footer != null) ...[
+            const Padding(
+              padding: EdgeInsets.only(top: AppSpace.sm),
+              child: Divider(),
+            ),
+            footer!,
+          ],
         ],
       ),
     );
