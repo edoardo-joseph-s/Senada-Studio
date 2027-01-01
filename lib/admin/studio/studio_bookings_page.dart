@@ -58,7 +58,7 @@ class _StudioBookingsPageState extends State<StudioBookingsPage> {
     final now = admin.now();
     final all = admin.studioBookings;
     if (all.isEmpty) {
-      return const PanelScaffold(
+      return PanelScaffold(
         title: 'Booking',
         area: PanelArea.booking,
         children: [
@@ -67,6 +67,15 @@ class _StudioBookingsPageState extends State<StudioBookingsPage> {
             title: 'Belum ada booking',
             text:
                 'Booking dari aplikasi langsung masuk ke sini begitu dibayar.',
+            actions: [
+              PanelButton(
+                'Lengkapi Studio',
+                onPressed: context.ifCanEdit(
+                  PanelArea.studioProfile,
+                  () => context.goTo('/room'),
+                ),
+              ),
+            ],
           ),
         ],
       );

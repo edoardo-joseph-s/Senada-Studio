@@ -45,8 +45,7 @@ class PanelBanner {
     if (from.dateOnly == to.dateOnly) {
       return '${from.dayMonth}, ${from.timeLabel}–${to.timeLabel}';
     }
-    final sameMonth = from.month == to.month && from.year == to.year;
-    return '${sameMonth ? from.day : from.dayMonth}–${to.dateLabel}';
+    return dateRangeLabel(from, to);
   }
 }
 

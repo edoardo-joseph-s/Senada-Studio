@@ -165,6 +165,37 @@ class Payout {
   int net(int percent) => gross - commission(percent);
 }
 
+/// Pendapatan satu studio dalam satu minggu, Senin sampai Minggu.
+class StudioWeek {
+  const StudioWeek(this.start, this.sessions);
+
+  final DateTime start;
+
+  /// Jumlah sesi dan total sewanya per tipe room.
+  final Map<String, (int, int)> sessions;
+
+  DateTime get end => start.addDays(6);
+  DateTime get paidOn => start.addDays(7);
+  String get label => dateRangeLabel(start, end);
+  int get gross => sessions.values.fold(0, (sum, type) => sum + type.$2);
+}
+
+/// Minggu sebelumnya di Akustika Space.
+final akustikaWeeks = [
+  StudioWeek(DateTime(2026, 12, 14), const {
+    'Deluxe': (22, 6600000),
+    'VIP': (8, 3600000),
+  }),
+  StudioWeek(DateTime(2026, 12, 7), const {
+    'Deluxe': (19, 5700000),
+    'VIP': (8, 3600000),
+  }),
+  StudioWeek(DateTime(2026, 11, 30), const {
+    'Deluxe': (15, 4500000),
+    'VIP': (6, 2700000),
+  }),
+];
+
 typedef PastPayout = ({
   String week,
   int partners,

@@ -56,6 +56,11 @@ extension DateLabels on DateTime {
   String get timeLabel => '${_two(hour)}:${_two(minute)}';
 }
 
+/// `21–27 Des 2026` atau `30 Nov–6 Des 2026`
+String dateRangeLabel(DateTime from, DateTime to) =>
+    '${from.month == to.month && from.year == to.year ? from.day : from.dayMonth}'
+    '–${to.dateLabel}';
+
 String _two(int value) => '$value'.padLeft(2, '0');
 
 /// `04:59`

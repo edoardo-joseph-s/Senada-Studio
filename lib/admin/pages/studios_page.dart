@@ -18,14 +18,6 @@ import '../widgets/panel_table.dart';
 enum StudioTab { all, applications, off }
 
 /// Foto contoh, dipakai bergiliran.
-const samplePhotos = [
-  'assets/images/home/akustika_space.png',
-  'assets/images/home/gema_studio.jpg',
-  'assets/images/home/irama_space.jpg',
-  'assets/images/home/ruang_nada.jpg',
-  'assets/images/home/melodi_hub.jpg',
-];
-
 class PhotoRow extends StatelessWidget {
   const PhotoRow(this.photos, {super.key, this.size = const Size(150, 104)});
 
@@ -581,7 +573,6 @@ class StudioDetailPage extends StatelessWidget {
         ],
       );
     }
-    final info = studio.info;
     final upcoming = [
       for (final b in admin.bookings)
         if (b.studio.panelName == studio.name &&
@@ -594,7 +585,6 @@ class StudioDetailPage extends StatelessWidget {
         .firstOrNull;
     final canEdit = admin.access(PanelArea.studios) == PanelAccess.edit;
     final canSeeMoney = admin.access(PanelArea.money) != PanelAccess.none;
-    final photo = samplePhotos.indexOf(info.photo);
     Widget titled(String title, Widget child) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpace.md,
@@ -625,17 +615,17 @@ class StudioDetailPage extends StatelessWidget {
               title: 'Profil di aplikasi',
               trailing: StudioStatus(studio),
               children: [
-                PhotoRow([
-                  for (var i = 0; i < 3; i++)
-                    samplePhotos[(photo + i) % samplePhotos.length],
-                ], size: const Size(180, 120)),
-                const PanelText(
-                  'Ruangan 5 × 4 m ber-AC. Sudah ada drum set, 2 speaker, mic '
-                  'vokal, dan gitar listrik. Cocok buat latihan band, rekaman '
-                  'vokal, atau live session.',
-                ),
-                InfoRow('Alamat', info.address),
-                const InfoRow('Jam buka', '10:00–22:00'),
+                if (studio.photos.isEmpty)
+                  const PanelText('Belum ada foto.', muted: true)
+                else
+                  PhotoRow(
+                    studio.photos.take(3).toList(),
+                    size: const Size(180, 120),
+                  ),
+                if (studio.about.isNotEmpty) PanelText(studio.about),
+                InfoRow('Alamat', studio.address),
+                for (final day in studio.hours.keys)
+                  InfoRow('Jam buka $day', studio.hoursLabel(day)),
                 InfoRow('Rating', studio.ratingLabel),
               ],
             ),

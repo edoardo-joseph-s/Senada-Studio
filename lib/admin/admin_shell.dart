@@ -527,6 +527,23 @@ class _Notices extends StatelessWidget {
   }
 }
 
+Future<void> confirmSignOut(BuildContext context) async {
+  final admin = context.admin;
+  final navigator = Navigator.of(context);
+  final leave = await showPanelDialog(
+    context,
+    title: admin.account!.role.team
+        ? 'Keluar dari panel?'
+        : 'Keluar dari panel studio?',
+    text: 'Kamu perlu masuk lagi dengan kode autentikator.',
+    confirm: 'Ya, Keluar',
+    width: 440,
+  );
+  if (!leave) return;
+  navigator.popUntil((route) => route.isFirst);
+  admin.signOut();
+}
+
 class _ProfileMenu extends StatelessWidget {
   const _ProfileMenu();
 
@@ -588,20 +605,7 @@ class _ProfileMenu extends StatelessWidget {
               context.goTo(team ? '/akun' : '/pengaturan');
             },
           ),
-          item('logout', 'Keluar', () async {
-            final admin = context.admin;
-            final navigator = Navigator.of(context);
-            final leave = await showPanelDialog(
-              context,
-              title: team ? 'Keluar dari panel?' : 'Keluar dari panel studio?',
-              text: 'Kamu perlu masuk lagi dengan kode autentikator.',
-              confirm: 'Ya, Keluar',
-              width: 440,
-            );
-            if (!leave) return;
-            navigator.popUntil((route) => route.isFirst);
-            admin.signOut();
-          }),
+          item('logout', 'Keluar', () => confirmSignOut(context)),
         ],
       ),
     );

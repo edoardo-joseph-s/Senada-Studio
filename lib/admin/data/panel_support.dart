@@ -152,5 +152,19 @@ class PanelRules {
   final Map<String, String> choices;
   bool sameDayRefund;
 
+  static const fees = [serviceFee, appFee];
   static bool isPercent(String name) => name == tax || name == commission;
+  static int max(String name) => isPercent(name) ? 100 : 100000;
+
+  /// Nilai yang aman dihitung, juga saat kolomnya lagi kosong.
+  int safe(String name) => numbers[name]!.clamp(0, max(name));
+
+  ({int tax, int total, int commission}) priceOf(int rent) {
+    final taxed = rent * safe(tax) ~/ 100;
+    return (
+      tax: taxed,
+      total: fees.fold(rent + taxed, (sum, fee) => sum + safe(fee)),
+      commission: rent * safe(commission) ~/ 100,
+    );
+  }
 }

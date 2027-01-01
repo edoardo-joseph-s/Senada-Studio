@@ -20,6 +20,12 @@ String csvOf(List<List<Object>> rows) => rows
     )
     .join('\r\n');
 
+void downloadCsv(BuildContext context, String name, List<List<Object>> rows) {
+  // BOM di depan supaya Excel membaca huruf dan tanda baca dengan benar.
+  saveFile('$name.csv', '\uFEFF${csvOf(rows)}');
+  context.toast('Berkas CSV sedang diunduh');
+}
+
 class CsvButton extends StatelessWidget {
   const CsvButton(
     this.name, {
@@ -35,10 +41,6 @@ class CsvButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PanelButton.outline(
     label,
-    onPressed: () {
-      // BOM di depan supaya Excel membaca huruf dan tanda baca dengan benar.
-      saveFile('$name.csv', '\uFEFF${csvOf(rows())}');
-      context.toast('Berkas CSV sedang diunduh');
-    },
+    onPressed: () => downloadCsv(context, name, rows()),
   );
 }

@@ -1,6 +1,17 @@
+import '../../data/sample_details.dart';
 import '../../data/sample_studios.dart';
+import '../../models/dates.dart';
 import '../../models/studio.dart';
 import 'panel_bookings.dart';
+import 'panel_gear.dart';
+
+const samplePhotos = [
+  'assets/images/home/akustika_space.png',
+  'assets/images/home/gema_studio.jpg',
+  'assets/images/home/irama_space.jpg',
+  'assets/images/home/ruang_nada.jpg',
+  'assets/images/home/melodi_hub.jpg',
+];
 
 class PanelRoom {
   PanelRoom(
@@ -10,7 +21,9 @@ class PanelRoom {
     this.capacity = 6,
     this.size = '5 × 4 m',
     this.open = true,
-  });
+    this.categories = const {'Rehearsal', 'Recording'},
+    List<Gear>? gear,
+  }) : gear = gear ?? [];
 
   String name;
 
@@ -20,6 +33,8 @@ class PanelRoom {
   int capacity;
   String size;
   bool open;
+  Set<String> categories;
+  final List<Gear> gear;
 }
 
 enum AccountStatus { ok, checking, rejected }
@@ -47,7 +62,20 @@ class PanelStudio {
     required this.rooms,
     required this.account,
     this.published = true,
-  });
+    this.starCounts = const [0, 0, 0, 0, 0],
+  }) : about = published ? _sampleAbout : '',
+       photos = published
+           ? [
+               for (var i = 0; i < 7; i++)
+                 samplePhotos[(samplePhotos.indexOf(info.photo) + i) %
+                     samplePhotos.length],
+             ]
+           : [];
+
+  static const _sampleAbout =
+      'Ruangan 5 × 4 m ber-AC. Sudah ada drum set, 2 speaker, mic vokal, dan '
+      'gitar listrik, jadi tinggal colok dan main. Ada operator yang bantu '
+      'setup alat.';
 
   final Studio info;
 
@@ -62,6 +90,50 @@ class PanelStudio {
 
   /// Terisi kalau studionya sedang dinonaktifkan.
   String? offReason;
+
+  /// Jumlah ulasan dari bintang 5 sampai bintang 1.
+  final List<int> starCounts;
+
+  String about;
+  List<String> photos;
+  late String address = info.address;
+  late Set<String> facilities = {...info.facilities};
+  String rules = SampleDetails.rules.join('\n');
+  String whatsapp = '0812-xxxx-xxxx';
+  String phone = '0812-xxxx-xxxx';
+
+  /// Jam buka dan tutup, `null` kalau tutup seharian.
+  Map<String, (int, int)?> hours = {
+    for (final day in _days) day: (openHour, closeHour),
+  };
+  static const _days = ['Senin–Kamis', 'Jumat', 'Sabtu–Minggu'];
+
+  String hoursLabel(String day) => switch (hours[day]) {
+    (final open, final close) => '$open:00–$close:00',
+    null => 'Tutup',
+  };
+
+  bool isOpen(DateTime from, DateTime to) {
+    final day =
+        _days[from.weekday <= 4
+            ? 0
+            : from.weekday - 4 > 1
+            ? 2
+            : 1];
+    return switch (hours[day]) {
+      (final open, final close) =>
+        !from.isBefore(from.dateOnly.add(Duration(hours: open))) &&
+            !to.isAfter(from.dateOnly.add(Duration(hours: close))),
+      null => false,
+    };
+  }
+
+  /// Yang harus diisi sebelum studionya tampil di aplikasi.
+  List<String> get missing => [
+    if (about.isEmpty) 'tentang studio',
+    if (rooms.isEmpty) 'room',
+    if (photos.length < 6) 'minimal 6 foto',
+  ];
 
   String get name => info.panelName;
   String get slug => info.slug;
@@ -96,11 +168,17 @@ List<PanelStudio> sampleStudios() {
       partner: 'Akustika Music Group',
       manager: 'Bagas Wirawan',
       rooms: [
-        PanelRoom('Room 1', 'Deluxe', 150000),
-        PanelRoom('Room 2', 'Deluxe', 150000),
-        PanelRoom('Room 3', 'VIP', 225000, size: '6 × 5 m'),
+        PanelRoom('Room 1', 'Deluxe', 150000, gear: sampleGear()),
+        PanelRoom(
+          'Room 2',
+          'Deluxe',
+          150000,
+          gear: sampleGear(ampInService: true),
+        ),
+        PanelRoom('Room 3', 'VIP', 225000, size: '6 × 5 m', gear: sampleGear()),
       ],
       account: PartnerAccount('Bank •••• 213'),
+      starCounts: const [118, 7, 3, 0, 0],
     ),
     own(SampleStudios.gema, 'Gema Prasetyo', 'Bank •••• 214'),
     own(SampleStudios.irama, 'Irma Suryani', 'Bank •••• 215'),
@@ -309,6 +387,7 @@ class PanelReview {
     this.report,
     this.fromOwner = false,
     this.reply,
+    this.photos = const [],
   });
 
   final String author;
@@ -323,6 +402,7 @@ class PanelReview {
   bool fromOwner;
   bool hidden = false;
   String? reply;
+  final List<String> photos;
 }
 
 List<PanelReview> sampleReviews() => [
@@ -356,6 +436,8 @@ List<PanelReview> sampleReviews() => [
     text:
         'Akustik ruangannya mantap, kedap suara banget. Drum dan ampli '
         'terawat dengan baik, AC juga dingin.',
+    reply: 'Makasih, Raka! Sampai ketemu di sesi berikutnya.',
+    photos: samplePhotos.sublist(1, 3),
   ),
   PanelReview(
     author: 'Nadia Putri',
@@ -366,5 +448,6 @@ List<PanelReview> sampleReviews() => [
     text:
         'Operator ramah dan sangat membantu waktu setup mic. Ruangannya '
         'bersih dan nyaman buat latihan band.',
+    reply: 'Makasih, Nadia. Salamnya kami sampaikan ke operator.',
   ),
 ];
