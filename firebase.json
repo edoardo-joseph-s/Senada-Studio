@@ -1,0 +1,26 @@
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "senada-studio-database",
+          "appId": "1:461217439218:android:cd6a53ac3724bdb815df6b",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "senada-studio-database",
+          "configurations": {
+            "android": "1:461217439218:android:cd6a53ac3724bdb815df6b",
+            "ios": "1:461217439218:ios:8bf9ba3ab3a4fe3d15df6b",
+            "web": "1:461217439218:web:e138b77fdaee887f15df6b"
+          }
+        }
+      }
+    }
+  }
+}
