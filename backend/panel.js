@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import express from 'express';
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldValue } from './firestore.js';
 import { auth, getDb } from './firebase.js';
 import { baruMasuk, buatAkun, cekFoto, daftarNotifikasi, masuk } from './akun.js';
 import {

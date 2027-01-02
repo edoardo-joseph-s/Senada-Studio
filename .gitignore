@@ -57,3 +57,4 @@ app.*.map.json
 /backend/serviceAccount*.json
 /backend/.env
 /backend/node_modules/
+/backend/.wrangler/

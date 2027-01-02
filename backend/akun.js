@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import express from 'express';
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldValue } from './firestore.js';
 import { auth, getDb } from './firebase.js';
 import { email } from './kabar.js';
 import { Gagal, MENIT, idDokumen, tanggalWib, teks } from './aturan.js';

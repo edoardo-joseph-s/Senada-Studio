@@ -42,11 +42,12 @@ const statusCair = (hitungan, rekening) => {
 export async function daftarPencairan() {
   const sampai = hariMingguLalu();
   const perStudio = Map.groupBy(sampaiTanggal(await belumCair().get(), sampai), (b) => b.studioId);
-  const studio = await Promise.all([...perStudio].map(async ([studioId, bookings]) => {
-    const rekening = (await rekeningRef(studioId).get()).data();
+  const rekeningSemua = perStudio.size ? await db().getAll(...[...perStudio.keys()].map(rekeningRef)) : [];
+  const studio = [...perStudio].map(([studioId, bookings], i) => {
+    const rekening = rekeningSemua[i].data();
     const { perRoom, ...hitungan } = jumlahkan(bookings);
     return { studioId, studioNama: bookings[0].studioNama, ...hitungan, rekening: samar(rekening) ?? null, status: statusCair(hitungan, rekening) };
-  }));
+  });
   return { dari: seninDari(sampai), sampai, studio: studio.sort((a, b) => b.dibayar - a.dibayar) };
 }
 

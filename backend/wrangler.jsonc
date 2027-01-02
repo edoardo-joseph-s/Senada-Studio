@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "senada-backend",
+  "main": "server.js",
+  "compatibility_date": "2026-12-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": { "bindings": [{ "name": "SIARAN", "class_name": "Siaran" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Siaran"] }],
+  // Slot kedaluwarsa, pengingat, dan sesi selesai. Paling cepat tiap menit.
+  "triggers": { "crons": ["* * * * *"] },
+  "observability": { "enabled": true, "traces": { "enabled": true } }
+}

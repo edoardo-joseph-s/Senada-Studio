@@ -1,9 +1,10 @@
 // Jalankan dengan `npm test`. Memakai emulator lokal, tidak pernah menyentuh Firestore asli.
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
 import { after, before, test } from 'node:test';
+import { unstable_startWorker as mulaiWorker } from 'wrangler';
 import { auth, getDb } from '../firebase.js';
 import { isiStudioContoh } from './contoh.js';
 import { sapu } from '../booking.js';
@@ -24,10 +25,16 @@ const besok = tambahHari(tanggalWib(), 1);
 const lusa = tambahHari(tanggalWib(), 2);
 const REK = { bank: 'BCA', nomor: '1234567890', nama: 'raka  pratama' };
 
+// Dijalankan di workerd, mesin yang sama dengan Cloudflare.
 async function nyalakan(port, env) {
-  const p = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: port, ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
-  server.push(p);
-  await new Promise((ok, gagal) => { p.stdout.once('data', ok); p.once('exit', gagal); });
+  const { FIRESTORE_EMULATOR_HOST, FIREBASE_AUTH_EMULATOR_HOST } = process.env;
+  const isi = { SIMULASI_BAYAR: '', SERVICE_ACCOUNT: '', FIRESTORE_EMULATOR_HOST, FIREBASE_AUTH_EMULATOR_HOST, ...env };
+  const w = await mulaiWorker({
+    config: 'wrangler.jsonc', envFiles: [], bindings: Object.fromEntries(Object.entries(isi).map(([k, value]) => [k, { type: 'plain_text', value }])),
+    dev: { server: { port }, inspector: false, persist: false, logLevel: 'error' },
+  });
+  server.push(w);
+  await w.ready;
 }
 
 const panggil = async (metode, path, token, body, port = 3998) => {
@@ -94,8 +101,8 @@ before(async () => {
   await ok('PUT', '/panel/tim/anggota', admin.token, { email: uang.email, peran: 'keuangan' });
   await ok('PUT', '/panel/studio/akustika/staf', bagas.token, { email: rani.email, peran: 'resepsionis' });
 });
-after(() => {
-  server.forEach((p) => p.kill());
+after(async () => {
+  await Promise.all(server.map((w) => w.dispose()));
   sumopod.close();
 });
 

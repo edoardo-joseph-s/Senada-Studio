@@ -1,5 +1,5 @@
 import express from 'express';
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldValue } from './firestore.js';
 import { auth, getDb } from './firebase.js';
 import { baruMasuk, cekFoto, masuk, masukMeskiDiblokir } from './akun.js';
 import { buatQris, simulasi, simulasiBayar } from './bayar.js';
@@ -284,7 +284,8 @@ penyewa.delete('/akun', masuk, async (req, res) => {
   if (bookings.some((b) => (b.refund && b.refund.status !== 'terkirim') || b.bayarTelat?.status === 'dicek')) {
     throw new Gagal(409, 'Masih ada refund yang belum selesai. Hapus akun setelah uangnya masuk, ya.');
   }
-  for (const b of bookings) await lepasDariAkun(b.kode);
+  // Yang sudah dilepas dilewati, jadi hapus akun yang terputus di tengah bisa diulang sampai selesai.
+  for (const b of bookings) if (b.nama !== 'Akun dihapus') await lepasDariAkun(b.kode);
   for (const { ref } of (await db.collection('ulasan').where('uid', '==', uid).get()).docs) await hapusUlasan(ref);
   const batch = db.batch();
   (await percakapan().where('uid', '==', uid).get()).docs.forEach((d) => batch.delete(d.ref));
@@ -293,9 +294,20 @@ penyewa.delete('/akun', masuk, async (req, res) => {
   batch.create(db.collection('akunDihapus').doc(), { alasan: teks(req.body?.alasan, 'Alasan', 200, false) || null, pada: Date.now() });
   await batch.commit();
   await auth().deleteUser(uid).catch((err) => { if (err.code !== 'auth/user-not-found') throw err; });
-  await db.recursiveDelete(db.doc(`users/${uid}`));
+  await hapusNotifikasi(uid);
+  await db.doc(`users/${uid}`).delete();
   res.json({ ok: true });
 });
+
+async function hapusNotifikasi(uid) {
+  for (;;) {
+    const { docs } = await getDb().collection(`users/${uid}/notifikasi`).limit(400).get();
+    const batch = getDb().batch();
+    docs.forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+    if (docs.length < 400) return;
+  }
+}
 
 const hapusUlasan = (ref) =>
   getDb().runTransaction(async (t) => {
