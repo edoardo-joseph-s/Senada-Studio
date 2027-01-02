@@ -50,19 +50,18 @@ class _PaymentsPageState extends State<PaymentsPage> {
   Widget build(BuildContext context) {
     final admin = context.admin;
     final all = [...admin.bookings]
-      ..sort((a, b) => b.bookedAt.compareTo(a.bookedAt));
+      ..sort((a, b) => b.bookedAt!.compareTo(a.bookedAt!));
     int count(PaymentStatus status) =>
         all.where((b) => PaymentStatus.of(b) == status).length;
     final shown = [
       for (final b in all)
         if ((_status == null || PaymentStatus.of(b) == _status) &&
-            (_date == _allDates || b.bookedAt.dateLabel == _date) &&
+            (_date == _allDates || b.bookedAt!.dateLabel == _date) &&
             b.matches(_query))
           b,
     ];
-    final problem = all
-        .where((b) => b.status == OrderStatus.checking)
-        .firstOrNull;
+    final late = admin.latePayments;
+    final problem = late.firstOrNull;
     void open(PanelBooking b) => context.open(
       b.status == OrderStatus.checking
           ? '/pembayaran/${b.code}'
@@ -94,11 +93,11 @@ class _PaymentsPageState extends State<PaymentsPage> {
                 ['Waktu', 'Kode', 'Penyewa', 'Metode', 'Jumlah', 'Status'],
                 for (final b in shown)
                   [
-                    '${b.bookedAt.dateLabel} ${b.bookedAt.timeLabel}',
+                    '${b.bookedAt!.dateLabel} ${b.bookedAt!.timeLabel}',
                     b.code,
                     b.customer,
                     'QRIS',
-                    b.pricing.total,
+                    b.total,
                     PaymentStatus.of(b).label,
                   ],
               ],
@@ -107,8 +106,8 @@ class _PaymentsPageState extends State<PaymentsPage> {
         ),
         if (problem != null)
           PanelAlert(
-            '1 pembayaran perlu dicocokkan',
-            'Uang ${rupiah(problem.pricing.total)} masuk dari QRIS, tapi '
+            '${late.length} pembayaran perlu dicocokkan',
+            'Uang ${rupiah(problem.latePayment!.amount)} masuk dari QRIS, tapi '
                 'booking ${problem.code} sudah kedaluwarsa.',
             action: PanelButton('Periksa', onPressed: () => open(problem)),
           ),
@@ -121,7 +120,7 @@ class _PaymentsPageState extends State<PaymentsPage> {
             PanelDropdown(
               [
                 _allDates,
-                ...{for (final b in all) b.bookedAt.dateLabel},
+                ...{for (final b in all) b.bookedAt!.dateLabel},
               ],
               selected: _date,
               onSelected: (value) => setState(() => _date = value),
@@ -149,11 +148,11 @@ class _PaymentsPageState extends State<PaymentsPage> {
             rows: [
               for (final b in shown)
                 PanelRow([
-                  '${b.bookedAt.dayMonth}, ${b.bookedAt.timeLabel}',
+                  '${b.bookedAt!.dayMonth}, ${b.bookedAt!.timeLabel}',
                   PanelText(b.code, strong: true),
                   b.customer,
                   'QRIS',
-                  rupiah(b.pricing.total),
+                  rupiah(b.total),
                   StatusDot(
                     PaymentStatus.of(b).label,
                     PaymentStatus.of(b).kind,
@@ -179,21 +178,17 @@ class MatchPaymentPage extends StatefulWidget {
 class _MatchPaymentPageState extends State<MatchPaymentPage> {
   bool? _activate;
 
-  void _save(PanelBooking booking, bool activate) {
+  Future<void> _save(PanelBooking booking, bool activate) async {
     final admin = context.admin;
-    if (activate) {
-      admin.act('Mengaktifkan lagi booking', booking.code, () {
-        booking.status = OrderStatus.active;
-        booking.paidAt = booking.bookedAt;
-      });
-    } else {
-      booking.paidAt = booking.bookedAt;
-      admin.cancelBooking(
-        booking,
-        reason: 'Bayar setelah batas waktu',
-        refund: booking.pricing.total,
-      );
-    }
+    final saved = await context.attempt(
+      () => admin.act(
+        'POST',
+        '/bookings/${booking.code}/cocokkan',
+        const {'bookings', 'slots'},
+        {'keputusan': activate ? 'aktifkan' : 'kembalikan'},
+      ),
+    );
+    if (!saved || !mounted) return;
     context.toast(
       activate
           ? 'Booking ${booking.code} aktif lagi'
@@ -206,7 +201,10 @@ class _MatchPaymentPageState extends State<MatchPaymentPage> {
   Widget build(BuildContext context) {
     final admin = context.admin;
     final booking = admin.booking(widget.code);
-    if (booking == null || booking.status != OrderStatus.checking) {
+    final payment = booking?.latePayment;
+    if (booking == null ||
+        payment == null ||
+        booking.status != OrderStatus.checking) {
       return PanelScaffold(
         title: 'Cocokkan pembayaran',
         back: true,
@@ -225,16 +223,14 @@ class _MatchPaymentPageState extends State<MatchPaymentPage> {
         ],
       );
     }
-    final studio = booking.studio.panelName;
-    final amount = rupiah(booking.pricing.total);
-    final free = admin.isFree(booking.studio, booking.room, booking.start);
+    final studio = booking.studio;
+    final amount = rupiah(payment.amount);
+    final free =
+        booking.start.isAfter(admin.now()) &&
+        admin
+            .freeHours(booking, booking.start.dateOnly)
+            .contains(booking.start.hour);
     final activate = _activate ?? free;
-    final paid = booking.bookedAt;
-    String time(int minutesBefore) {
-      final date = paid.subtract(Duration(minutes: minutesBefore));
-      return '${date.dateLabel}, ${date.timeLabel}';
-    }
-
     return PanelScaffold(
       title: 'Cocokkan pembayaran',
       back: true,
@@ -246,24 +242,10 @@ class _MatchPaymentPageState extends State<MatchPaymentPage> {
               title: 'Apa yang terjadi',
               children: [
                 PanelText(
-                  '${booking.customer} bayar 40 detik setelah kode QR '
-                  'kedaluwarsa. Uangnya sudah diterima, tapi slotnya sempat '
-                  'dilepas.',
+                  '${booking.customer} bayar setelah kode QR kedaluwarsa. '
+                  'Uangnya sudah diterima, tapi slotnya sempat dilepas.',
                 ),
-                Timeline([
-                  (title: 'Kode QR dibuat', text: time(6), done: true),
-                  (
-                    title: 'Batas bayar lewat, slot dilepas',
-                    text: time(1),
-                    done: true,
-                  ),
-                  (
-                    title: 'Uang masuk dari QRIS',
-                    text: '${time(0)} · $amount',
-                    done: true,
-                  ),
-                  (title: 'Keputusan tim', text: 'Belum ada', done: false),
-                ]),
+                BookingHistory(booking),
               ],
             ),
             PanelCard(
@@ -288,7 +270,8 @@ class _MatchPaymentPageState extends State<MatchPaymentPage> {
                 ),
                 if (!free)
                   const PanelNote(
-                    'Slotnya sudah dipesan orang lain, jadi cuma bisa refund.',
+                    'Slotnya sudah lewat atau dipesan orang lain, jadi cuma '
+                    'bisa refund.',
                   ),
                 Align(
                   alignment: Alignment.centerRight,
@@ -309,7 +292,11 @@ class _MatchPaymentPageState extends State<MatchPaymentPage> {
               trailing: const StatusDot('Perlu dicek', StatusKind.failed),
               spacing: AppSpace.md,
               children: [
-                const InfoRow('ID transaksi', 'QR-2712-5580'),
+                InfoRow('ID transaksi', payment.id),
+                InfoRow(
+                  'Uang masuk pada',
+                  '${payment.at.dateLabel}, ${payment.at.timeLabel}',
+                ),
                 InfoRow('Penyewa', booking.customer),
                 InfoRow('Studio', studio),
                 InfoRow(

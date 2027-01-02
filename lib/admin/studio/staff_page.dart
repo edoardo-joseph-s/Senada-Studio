@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../admin_shell.dart';
 import '../admin_state.dart';
-import '../../widgets/switch_row.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/members.dart';
 import '../widgets/panel_parts.dart';
@@ -21,7 +20,7 @@ class StaffPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final staff = context.admin.staff;
+    final staff = context.admin.members;
     final roles = {..._duties}..remove(PanelRole.owner);
     return PanelScaffold(
       title: 'Staf',
@@ -30,7 +29,7 @@ class StaffPage extends StatelessWidget {
         ToolRow(
           start: [
             PanelText(
-              '${staff.where((m) => !m.invited).length} orang bisa membuka '
+              '${staff.length} orang bisa membuka '
               'panel studio ini',
               muted: true,
             ),
@@ -50,21 +49,17 @@ class StaffPage extends StatelessWidget {
         ),
         PanelTable(
           columns: const [
-            PanelColumn('Nama'),
+            PanelColumn('Email'),
             PanelColumn('Peran', width: 130),
             PanelColumn('Bisa apa saja', width: 240),
-            PanelColumn('Status', width: 120),
           ],
           rows: [
             for (final m in staff)
               PanelRow(
                 [
-                  TwoLines(m.account.name, m.account.email),
-                  m.account.role.label,
-                  _duties[m.account.role]!,
-                  m.invited
-                      ? const StatusDot('Diundang', StatusKind.waiting)
-                      : const StatusDot('Aktif', StatusKind.success),
+                  PanelText(m.email, strong: true),
+                  m.role.label,
+                  _duties[m.role]!,
                 ],
                 onTap: () =>
                     manageMember(context, m, roles: roles.keys.toList()),
@@ -76,7 +71,7 @@ class StaffPage extends StatelessWidget {
   }
 }
 
-/// Notifikasi, keamanan, dan akun sendiri di panel studio.
+/// Keamanan dan akun sendiri di panel studio.
 class StudioSettingsPage extends StatelessWidget {
   const StudioSettingsPage({super.key});
 
@@ -88,24 +83,7 @@ class StudioSettingsPage extends StatelessWidget {
       title: 'Pengaturan',
       children: [
         TwoColumns(
-          main: [
-            PanelCard(
-              title: 'Kabari saya kalau',
-              children: [
-                for (final alert in admin.studioAlerts)
-                  SettingRow(
-                    alert.title,
-                    alert.via,
-                    AppSwitch(
-                      label: alert.title,
-                      value: alert.on,
-                      onChanged: (on) => admin.change(() => alert.on = on),
-                    ),
-                  ),
-              ],
-            ),
-            const SecurityCard(passwordChanged: 'Terakhir diganti 3 Nov 2026'),
-          ],
+          main: const [SecurityCard()],
           side: [
             PanelCard(
               title: 'Akun',

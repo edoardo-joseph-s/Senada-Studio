@@ -1,102 +1,58 @@
-enum TicketStatus {
-  open('Belum dibalas'),
-  progress('Diproses'),
-  done('Selesai');
+import '../../models/dates.dart';
 
-  const TicketStatus(this.label);
+enum TicketStatus {
+  open('Belum dibalas', 'belum_dibalas'),
+  progress('Diproses', 'diproses'),
+  done('Selesai', 'selesai');
+
+  const TicketStatus(this.label, this.key);
 
   final String label;
+
+  /// Namanya di server.
+  final String key;
 }
 
-const supportHandlers = [
-  'Ditangani Ayu',
-  'Ditangani Tika',
-  'Belum ada petugas',
-];
-
-/// Pesan dari Hubungi Kami di aplikasi.
+/// Percakapan dari Hubungi Kami di aplikasi.
 class SupportTicket {
-  SupportTicket({
-    required this.name,
-    required this.email,
-    required this.title,
-    required this.text,
-    required this.time,
-    this.code,
-    this.status = TicketStatus.open,
-    List<String>? replies,
-  }) : replies = replies ?? [];
+  SupportTicket.fromJson(Map<String, dynamic> json)
+    : id = json['id'],
+      name = json['nama'],
+      email = json['email'] ?? '',
+      title = json['topik'],
+      time = wib(json['diubah']),
+      code = json['kode'],
+      status = TicketStatus.values.firstWhere((s) => s.key == json['status']),
+      handler = json['petugas'],
+      messages = [
+        for (final message in json['pesan'])
+          (
+            author: message['dari'] == 'tim'
+                ? '${message['nama']} (tim Senada)'
+                : message['nama'] ?? json['nama'],
+            text: message['teks'],
+            at: wib(message['pada']),
+          ),
+      ];
 
+  final String id;
   final String name;
   final String email;
   final String title;
-  final String text;
+
+  /// Terakhir ada pesan.
   final DateTime time;
 
   /// Booking yang ditanyakan.
   final String? code;
-  TicketStatus status;
-  String handler = supportHandlers.first;
-  final List<String> replies;
+  final TicketStatus status;
+
+  /// Yang terakhir membalas.
+  final String? handler;
+  final List<({String author, String text, DateTime at})> messages;
 
   String get firstName => name.split(' ').first;
 }
-
-List<SupportTicket> sampleTickets() => [
-  SupportTicket(
-    name: 'Yoga Saputra',
-    email: 'yoga@email.example',
-    title: 'Refund saya kok belum masuk?',
-    text:
-        'Saya batalin booking SND-2812-019 tanggal 25 Desember, tapi uangnya '
-        'belum balik.',
-    time: DateTime(2026, 12, 27, 0, 32),
-    code: 'SND-2812-019',
-  ),
-  SupportTicket(
-    name: 'Nadia Putri',
-    email: 'nadia@email.example',
-    title: 'QR nggak mau kebaca di aplikasi bank',
-    text: 'Udah coba dua kali, kodenya nggak kebaca di aplikasi bank saya.',
-    time: DateTime(2026, 12, 27, 12, 40),
-    code: 'SND-2712-091',
-  ),
-  SupportTicket(
-    name: 'Citra Maharani',
-    email: 'citra@email.example',
-    title: 'Bisa tambah stand mic?',
-    text: 'Kami berlima dan butuh 2 stand mic tambahan buat hari Selasa.',
-    time: DateTime(2026, 12, 27, 13),
-    code: 'SND-2912-027',
-  ),
-  SupportTicket(
-    name: 'Hendra Kusuma',
-    email: 'hendra@email.example',
-    title: 'Email verifikasi nggak masuk',
-    text: 'Udah daftar dari tadi tapi email verifikasinya belum masuk juga.',
-    time: DateTime(2026, 12, 27, 13, 28),
-  ),
-  SupportTicket(
-    name: 'Fajar Ramadhan',
-    email: 'fajar@email.example',
-    title: 'Boleh bawa alat sendiri?',
-    text: 'Mau bawa pedalboard sama ampli sendiri, boleh nggak?',
-    time: DateTime(2026, 12, 27, 11, 36),
-    code: 'SND-3112-130',
-    status: TicketStatus.progress,
-    replies: ['Halo Fajar, kami tanya dulu ke studionya ya.'],
-  ),
-  SupportTicket(
-    name: 'Salsa Amalia',
-    email: 'salsa@email.example',
-    title: 'Struk pembayaran',
-    text: 'Boleh minta struk buat laporan kantor?',
-    time: DateTime(2026, 12, 26, 15, 10),
-    code: 'SND-2712-071',
-    status: TicketStatus.done,
-    replies: ['Halo Salsa, struknya sudah dikirim ke emailmu.'],
-  ),
-];
 
 /// Balasan siap pakai; sapaannya ditambahkan otomatis.
 const readyReplies = {
@@ -104,55 +60,85 @@ const readyReplies = {
       'refund kamu lagi diproses dan masuk ke rekening paling lama 7 hari '
       'kerja sejak dibatalkan.',
   'Cara mengubah jadwal':
-      'buka Detail Pesanan, terus pencet Ubah Jadwal. Jadwal bisa diubah '
-      'maksimal H-1 sebelum sesi.',
+      'buka Detail Pesanan, terus pencet Ubah Jadwal selama belum lewat batas '
+      'ubahnya.',
   'QR kedaluwarsa':
-      'kode QR cuma berlaku 5 menit. Kamu bisa pesan ulang selama slotnya '
-      'belum diambil orang lain.',
+      'kode QR cuma berlaku beberapa menit. Kamu bisa pesan ulang selama '
+      'slotnya belum diambil orang lain.',
   'Email verifikasi belum masuk':
-      'emailnya sudah kami kirim ulang. Cek juga folder spam, ya.',
+      'pencet Kirim Ulang di aplikasi, terus cek juga folder spam, ya.',
 };
 
 /// Aturan yang berlaku untuk booking baru.
-/// shortcut: cuma tersimpan di panel, aplikasi mobile masih memakai angka di
-/// `order.dart`. Sambungkan saat aturannya diambil dari backend.
 class PanelRules {
-  PanelRules(this.numbers, this.choices, {this.sameDayRefund = false});
+  PanelRules._(this.numbers, this.choices, this.sameDayRefund);
 
-  factory PanelRules.sample() => PanelRules(
-    {serviceFee: 5000, appFee: 2000, tax: 11, commission: 10},
-    {for (final entry in options.entries) entry.key: entry.value.first},
-  );
+  PanelRules.fromJson(Map<String, dynamic> json)
+    : this._(
+        {
+          for (final MapEntry(:key, :value) in _numbers.entries)
+            key: json[value],
+        },
+        {
+          for (final MapEntry(:key, :value) in _choices.entries)
+            key: json[value.$1],
+        },
+        json['refundHariSama'],
+      );
 
-  factory PanelRules.from(PanelRules other) => PanelRules(
-    {...other.numbers},
-    {...other.choices},
-    sameDayRefund: other.sameDayRefund,
-  );
+  factory PanelRules.from(PanelRules other) =>
+      PanelRules._({...other.numbers}, {...other.choices}, other.sameDayRefund);
 
   static const serviceFee = 'Biaya layanan';
   static const appFee = 'Biaya aplikasi';
   static const tax = 'PPN';
   static const commission = 'Komisi dari studio';
-  static const schedule = 'Jadwal';
-  static const counted = {
-    'Setiap Senin': 'Senin–Minggu sebelumnya',
-    'Setiap Kamis': 'Kamis–Rabu sebelumnya',
+  static const session = 'Lama satu sesi';
+  static const change = 'Batas ubah atau batal';
+  static const fees = [serviceFee, appFee];
+
+  /// Namanya di server.
+  static const _numbers = {
+    serviceFee: 'biayaLayanan',
+    appFee: 'biayaAplikasi',
+    tax: 'ppn',
+    commission: 'komisi',
   };
-  static const options = {
-    'Batas bayar QRIS': ['5 menit', '10 menit', '15 menit'],
-    'Lama satu sesi': ['2 jam', '1 jam', '3 jam'],
-    'Batas ubah atau batal': ['H-1', 'H-2', 'H-3'],
-    'Batas telat': ['15 menit', '30 menit'],
-    'Paling jauh bisa dipesan': ['7 hari ke depan', '14 hari ke depan'],
-    schedule: ['Setiap Senin', 'Setiap Kamis'],
+  static const _choices = {
+    'Batas bayar QRIS': ('batasBayarMenit', [5, 10, 15]),
+    session: ('durasiJam', [1, 2, 3]),
+    change: ('batasUbahHari', [1, 2, 3]),
+    'Batas telat': ('batasTelatMenit', [15, 30]),
+    'Paling jauh bisa dipesan': ('maksHari', [7, 14, 30]),
   };
 
   final Map<String, int> numbers;
-  final Map<String, String> choices;
+  final Map<String, int> choices;
   bool sameDayRefund;
 
-  static const fees = [serviceFee, appFee];
+  Map<String, Object> get json => {
+    for (final MapEntry(:key, :value) in _numbers.entries) value: numbers[key]!,
+    for (final MapEntry(:key, :value) in _choices.entries)
+      value.$1: choices[key]!,
+    'refundHariSama': sameDayRefund,
+  };
+
+  /// Pilihan untuk [name] beserta tulisannya, termasuk yang sedang dipakai.
+  Map<String, int> optionsOf(String name) => {
+    for (final value in {
+      ..._choices[name]!.$2,
+      choices[name]!,
+    }.toList()..sort())
+      label(name, value): value,
+  };
+
+  static String label(String name, int value) => switch (_choices[name]!.$1) {
+    'durasiJam' => '$value jam',
+    'batasUbahHari' => 'H-$value',
+    'maksHari' => '$value hari ke depan',
+    _ => '$value menit',
+  };
+
   static bool isPercent(String name) => name == tax || name == commission;
   static int max(String name) => isPercent(name) ? 100 : 100000;
 
@@ -160,11 +146,11 @@ class PanelRules {
   int safe(String name) => numbers[name]!.clamp(0, max(name));
 
   ({int tax, int total, int commission}) priceOf(int rent) {
-    final taxed = rent * safe(tax) ~/ 100;
+    final taxed = (rent * safe(tax) / 100).round();
     return (
       tax: taxed,
       total: fees.fold(rent + taxed, (sum, fee) => sum + safe(fee)),
-      commission: rent * safe(commission) ~/ 100,
+      commission: (rent * safe(commission) / 100).round(),
     );
   }
 }

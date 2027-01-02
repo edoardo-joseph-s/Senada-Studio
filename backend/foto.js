@@ -27,9 +27,20 @@ foto.post('/', masuk, express.raw({ type: () => true, limit: MAKS }), async (req
   res.status(201).json({ url: `/api/foto/${id}` });
 });
 
-foto.get('/:id', async (req, res) => {
+foto.get('/:id', async (req, res, next) => {
   const f = (await getDb().doc(`foto/${idDokumen(req.params.id, 'Foto')}`).get()).data();
   if (!f) throw new Gagal(404, 'Foto nggak ketemu.');
+  if (f.rahasia) {
+    req.foto = f;
+    return next();
+  }
   res.set({ 'Content-Type': f.tipe, 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' });
   res.send(f.isi);
+}, masuk, async (req, res) => {
+  // Foto KTP: cuma pemiliknya dan tim Senada.
+  const { uid, tipe, isi } = req.foto;
+  const { uid: aku } = req.user;
+  if (uid !== aku && (await getDb().doc(`staf/${aku}`).get()).data()?.panel !== 'senada') throw new Gagal(404, 'Foto nggak ketemu.');
+  res.set({ 'Content-Type': tipe, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+  res.send(isi);
 });

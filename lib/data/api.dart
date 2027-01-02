@@ -38,13 +38,13 @@ class Api {
   final Future<String?> Function() token;
   final http.Client _client;
 
-  Future<http.Request> _request(String method, String path) async {
-    final request = http.Request(method, Uri.parse('$apiBase/api$path'));
-    if (await token() case final token?) {
-      request.headers['Authorization'] = 'Bearer $token';
-    }
-    return request;
-  }
+  Future<Map<String, String>> authHeaders() async => {
+    if (await token() case final token?) 'Authorization': 'Bearer $token',
+  };
+
+  Future<http.Request> _request(String method, String path) async =>
+      http.Request(method, Uri.parse('$apiBase/api$path'))
+        ..headers.addAll(await authHeaders());
 
   /// [body] berupa data JSON, atau [Uint8List] untuk isi berkas.
   Future<dynamic> send(String method, String path, [Object? body]) async {

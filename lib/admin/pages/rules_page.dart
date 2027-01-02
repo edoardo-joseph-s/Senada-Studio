@@ -20,7 +20,7 @@ class RulesPage extends StatefulWidget {
 
 class _RulesPageState extends State<RulesPage> {
   PanelRules? _edited;
-  PanelRules get _draft => _edited ??= PanelRules.from(context.admin.rules);
+  PanelRules get _draft => _edited ??= PanelRules.from(context.admin.rules!);
 
   static String _format(String name, int value) =>
       PanelRules.isPercent(name) ? '$value%' : rupiah(value);
@@ -33,7 +33,7 @@ class _RulesPageState extends State<RulesPage> {
       : null;
 
   List<(String, String)> _changes() {
-    final old = context.admin.rules;
+    final old = context.admin.rules!;
     return [
       for (final MapEntry(key: name, :value) in _draft.numbers.entries)
         if (value != old.numbers[name])
@@ -42,7 +42,12 @@ class _RulesPageState extends State<RulesPage> {
             '${_format(name, old.numbers[name]!)} → ${_format(name, value)}',
           ),
       for (final MapEntry(key: name, :value) in _draft.choices.entries)
-        if (value != old.choices[name]) (name, '${old.choices[name]} → $value'),
+        if (value != old.choices[name])
+          (
+            name,
+            '${PanelRules.label(name, old.choices[name]!)} → '
+                '${PanelRules.label(name, value)}',
+          ),
       if (_draft.sameDayRefund != old.sameDayRefund)
         (
           'Refund hari yang sama',
@@ -54,6 +59,7 @@ class _RulesPageState extends State<RulesPage> {
   Future<void> _save() async {
     final admin = context.admin;
     final changes = _changes();
+    final draft = _draft;
     final confirmed = await showPanelDialog(
       context,
       title: 'Simpan aturan baru?',
@@ -70,16 +76,23 @@ class _RulesPageState extends State<RulesPage> {
       ],
     );
     if (!confirmed || !mounted) return;
-    admin.act(
-      'Mengubah aturan: ${changes.map((c) => c.$1).join(', ')}',
-      'Aturan & Biaya',
-      () => admin.rules = PanelRules.from(_draft),
+    final saved = await context.attempt(
+      () => admin.act('PUT', '/aturan', const {'konten'}, draft.json),
     );
+    if (!saved || !mounted) return;
+    setState(() => _edited = null);
     context.toast('Perubahan disimpan');
   }
 
   @override
   Widget build(BuildContext context) {
+    if (context.admin.rules == null) {
+      return const PanelScaffold(
+        title: 'Aturan & Biaya',
+        area: PanelArea.rules,
+        children: [],
+      );
+    }
     final numbers = _draft.numbers;
     final valid = numbers.entries.every((e) => _error(e.key, e.value) == null);
     Widget number(String name) => PanelField(
@@ -95,15 +108,20 @@ class _RulesPageState extends State<RulesPage> {
       onChanged: (text) =>
           setState(() => numbers[name] = int.tryParse(text) ?? -1),
     );
-    Widget choice(String name) => PanelSelect(
-      name,
-      PanelRules.options[name]!,
-      selected: _draft.choices[name]!,
-      onSelected: (value) => setState(() => _draft.choices[name] = value),
-    );
-    const rent = 300000;
+    Widget choice(String name) {
+      final options = _draft.optionsOf(name);
+      return PanelSelect(
+        name,
+        options.keys.toList(),
+        selected: PanelRules.label(name, _draft.choices[name]!),
+        onSelected: (label) =>
+            setState(() => _draft.choices[name] = options[label]!),
+      );
+    }
+
+    final hours = _draft.choices[PanelRules.session]!;
+    final rent = 150000 * hours;
     final price = _draft.priceOf(rent);
-    final counted = PanelRules.counted[_draft.choices[PanelRules.schedule]]!;
     return PanelScaffold(
       title: 'Aturan & Biaya',
       area: PanelArea.rules,
@@ -146,21 +164,6 @@ class _RulesPageState extends State<RulesPage> {
                 ),
               ],
             ),
-            PanelCard(
-              title: 'Pencairan ke studio',
-              children: [
-                FieldPair(
-                  choice(PanelRules.schedule),
-                  // Mengikuti hari pencairannya.
-                  PanelSelect(
-                    'Sesi yang dihitung',
-                    [counted],
-                    selected: counted,
-                    onSelected: (_) {},
-                  ),
-                ),
-              ],
-            ),
             Align(
               alignment: Alignment.centerRight,
               child: PanelButton(
@@ -172,15 +175,15 @@ class _RulesPageState extends State<RulesPage> {
           side: [
             PanelCard(
               title: 'Contoh hitungan',
-              text: 'Deluxe Room, 2 jam',
+              text: 'Satu sesi, $hours jam',
               spacing: AppSpace.md,
               children: [
                 Row(
                   spacing: AppSpace.lg,
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: PanelText(
-                        'Sewa studio (2 jam × Rp150.000)',
+                        'Sewa studio ($hours jam × Rp150.000)',
                         muted: true,
                       ),
                     ),

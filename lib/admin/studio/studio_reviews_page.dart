@@ -14,6 +14,14 @@ import '../widgets/panel_parts.dart';
 enum _Tab { all, unanswered, photos }
 
 /// Ulasan untuk studio yang sedang dibuka.
+/// Sama dengan pilihan di aplikasi, diperiksa server.
+const reportReasons = [
+  'Promosi atau spam',
+  'Kata kasar',
+  'Bukan soal studio ini',
+  'Alasan lain',
+];
+
 class StudioReviewsPage extends StatefulWidget {
   const StudioReviewsPage({super.key});
 
@@ -47,23 +55,53 @@ class _StudioReviewsPageState extends State<StudioReviewsPage> {
       ],
     );
     if (!sent || !mounted) return;
-    admin.change(() => review.reply = text.trim());
-    context.toast('Balasan terkirim');
+    final ok = await context.attempt(
+      () => admin.act(
+        'POST',
+        '/ulasan/${review.code}/balas',
+        const {'ulasan'},
+        {'teks': text.trim()},
+      ),
+    );
+    if (ok && mounted) context.toast('Balasan terkirim');
   }
 
-  void _report(PanelReview review) {
-    context.admin.change(
-      () => review
-        ..report = 'Dilaporkan pemilik'
-        ..fromOwner = true,
+  Future<void> _report(PanelReview review) async {
+    final admin = context.admin;
+    var reason = reportReasons.first;
+    final sent = await showPanelDialog(
+      context,
+      title: 'Laporkan ulasan ini?',
+      text: 'Tim Senada memeriksanya. Selama itu ulasannya tetap tampil.',
+      confirm: 'Laporkan',
+      children: (_, update) => [
+        RadioRows(
+          {for (final option in reportReasons) option: (option, null)},
+          label: 'Alasan',
+          selected: reason,
+          onChanged: (value) {
+            reason = value;
+            update();
+          },
+        ),
+      ],
     );
-    context.toast('Ulasan dilaporkan ke tim Senada');
+    if (!sent || !mounted) return;
+    final ok = await context.attempt(
+      () => admin.act(
+        'POST',
+        '/ulasan/${review.code}/lapor',
+        const {'ulasan'},
+        {'alasan': reason},
+      ),
+    );
+    if (ok && mounted) context.toast('Ulasan dilaporkan ke tim Senada');
   }
 
   @override
   Widget build(BuildContext context) {
     final admin = context.admin;
-    final info = admin.studio.info;
+    final studio = admin.studio;
     final all = admin.studioReviews;
     final shown = [
       for (final r in all)
@@ -74,7 +112,7 @@ class _StudioReviewsPageState extends State<StudioReviewsPage> {
         })
           r,
     ];
-    final counts = admin.studio.starCounts;
+    final counts = studio.starCounts;
     return PanelScaffold(
       title: 'Ulasan',
       area: PanelArea.studioProfile,
@@ -110,7 +148,7 @@ class _StudioReviewsPageState extends State<StudioReviewsPage> {
                     ReviewHeader(
                       review,
                       detail: '${review.room} · ${review.date.dateLabel}',
-                      status: review.report != null && review.fromOwner
+                      status: review.reported
                           ? const StatusDot('Dilaporkan', StatusKind.waiting)
                           : null,
                     ),
@@ -132,7 +170,7 @@ class _StudioReviewsPageState extends State<StudioReviewsPage> {
                             'Balas',
                             onPressed: () => _reply(review),
                           ),
-                          if (review.report == null)
+                          if (!review.reported)
                             PanelButton.outline(
                               'Laporkan',
                               onPressed: () => _report(review),
@@ -144,8 +182,8 @@ class _StudioReviewsPageState extends State<StudioReviewsPage> {
             ],
             side: [
               PanelCard(
-                title: '${info.rating} dari 5'.replaceAll('.', ','),
-                text: '${info.reviewCount} ulasan',
+                title: '${studio.rating ?? 0} dari 5'.replaceAll('.', ','),
+                text: '${studio.reviewCount} ulasan',
                 spacing: AppSpace.md,
                 children: [
                   for (final (index, count) in counts.indexed)
@@ -158,9 +196,9 @@ class _StudioReviewsPageState extends State<StudioReviewsPage> {
                           PanelText('${5 - index}', muted: true),
                           Expanded(
                             child: LinearProgressIndicator(
-                              value: info.reviewCount == 0
+                              value: studio.reviewCount == 0
                                   ? 0
-                                  : count / info.reviewCount,
+                                  : count / studio.reviewCount,
                               minHeight: 8,
                               borderRadius: BorderRadius.circular(AppSpace.xs),
                               backgroundColor: context.colors.surface,

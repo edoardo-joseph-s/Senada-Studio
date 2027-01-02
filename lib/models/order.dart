@@ -40,6 +40,7 @@ class Rules {
       changeDays = json['batasUbahHari'],
       lateMinutes = json['batasTelatMenit'],
       maxDaysAhead = json['maksHari'],
+      commission = json['komisi'] ?? 0,
       sameDayRefund = json['refundHariSama'];
 
   final int serviceFee;
@@ -50,7 +51,12 @@ class Rules {
   final int changeDays;
   final int lateMinutes;
   final int maxDaysAhead;
+
+  /// Potongan Senada dari sewa, dalam persen.
+  final int commission;
   final bool sameDayRefund;
+
+  int commissionOf(int rent) => (rent * commission / 100).round();
 
   /// Perkiraan sebelum memesan. Angka akhirnya dihitung server.
   Pricing priceOf(int pricePerHour) {
@@ -253,8 +259,10 @@ class DaySchedule {
   final int hours;
   final Map<String, Map<String, dynamic>> _rooms;
 
-  bool isFull(String roomId) =>
-      (_rooms[roomId]?['jamMulai'] as List? ?? const []).isEmpty;
+  bool isFull(String roomId) => startsOf(roomId).isEmpty;
+
+  /// Jam mulai yang masih kosong.
+  List<int> startsOf(String roomId) => [...?_rooms[roomId]?['jamMulai']];
 
   /// Jam mulai sesi yang memuat [hour], atau `null` kalau tidak ada yang muat.
   /// Jam milik [moving], pesanan yang mau dipindah, dihitung kosong.

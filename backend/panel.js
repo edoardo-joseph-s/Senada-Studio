@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import express from 'express';
 import { FieldValue } from 'firebase-admin/firestore';
 import { auth, getDb } from './firebase.js';
-import { baruMasuk, buatAkun, daftarNotifikasi, masuk } from './akun.js';
+import { baruMasuk, buatAkun, cekFoto, daftarNotifikasi, masuk } from './akun.js';
 import {
   bacaAturan, batalkan, batalkanTanda, bookingRef, checkin, cocokkan, masalahCheckin, prosesRefund, selesaikanSesi, slotRef, tandaiTidakDatang,
   tiketUlang, ubahJadwal,
@@ -51,12 +51,13 @@ async function ambilBooking(kode) {
 
 // Per tanggal atau per bulan supaya cukup memakai indeks bawaan Firestore.
 async function cariBooking(req, studioId) {
-  const { tanggal, bulan = tanggalWib().slice(0, 7), status, roomId } = req.query;
+  const { tanggal, bulan = tanggalWib().slice(0, 7), status, roomId, uid } = req.query;
   const q = String(req.query.q ?? '').toLowerCase();
   if (status) pilihan(status, 'Status', STATUS);
   if (!tanggal && !/^\d{4}-\d\d$/.test(bulan)) throw new Gagal(400, 'Bulan harus berformat YYYY-MM.');
   let query = tanggal ? db().collection('bookings').where('tanggal', '==', cekTanggal(tanggal)) : db().collection('bookings').where('bulan', '==', bulan);
   if (studioId) query = query.where('studioId', '==', studioId);
+  else if (uid) query = db().collection('bookings').where('uid', '==', idDokumen(uid, 'Pengguna'));
   return (await query.get()).docs.map((d) => d.data())
     .filter((b) => (!status || b.status === status) && (!roomId || b.roomId === roomId)
       && (!q || [b.kode, b.nama, studioId ? '' : b.email ?? ''].some((v) => v.toLowerCase().includes(q))))
@@ -125,7 +126,8 @@ studio.get('/jadwal', SEMUA, async (req, res) => {
     cariBooking({ query: { tanggal } }, studioId),
   ]);
   const ditutup = slots.docs.flatMap((d) => Object.entries(d.data().jam).filter(([, v]) => v.alasan).map(([jam, v]) => ({ roomId: d.data().roomId, jam: Number(jam), alasan: v.alasan })));
-  const sesi = bookings.filter((b) => terlihatStudio(b) && b.status !== 'dibatalkan').map(({ kode, nama, roomId, jam, aturan, status }) => ({ kode, nama, roomId, jam, durasiJam: aturan.durasiJam, status }));
+  const sesi = bookings.filter((b) => terlihatStudio(b) && b.status !== 'dibatalkan')
+    .map((b) => ({ kode: b.kode, nama: b.nama, roomId: b.roomId, roomNama: b.roomNama, tipe: b.tipe, jam: b.jam, durasiJam: b.aturan.durasiJam, mulai: b.mulai, selesai: b.selesai, batasTelat: batasTelat(b), status: b.status }));
   res.json({ tanggal, sesi, ditutup });
 });
 
@@ -296,7 +298,10 @@ const ubah = (metode, path, bagian, aktivitas, jalankan) =>
   });
 
 lihat('/notifikasi', 'booking', () => daftarNotifikasi('tim/senada'));
-lihat('/bookings', 'booking', async (req) => (await cariBooking(req)).map(({ kode, nama, email: surel, studioNama, roomNama, tipe, tanggal, jam, rincian, status }) => ({ kode, nama, email: surel, studioNama, roomNama, tipe, tanggal, jam, total: rincian.total, status })));
+lihat('/bookings', 'booking', async (req) => (await cariBooking(req)).map((b) => ({
+  kode: b.kode, nama: b.nama, email: b.email, studioId: b.studioId, studioNama: b.studioNama, kota: b.kota, roomNama: b.roomNama, tipe: b.tipe, tanggal: b.tanggal, jam: b.jam,
+  mulai: b.mulai, selesai: b.selesai, dibuat: b.dibuat, dibayarPada: b.dibayarPada ?? null, bayarTelat: b.bayarTelat ?? null, total: b.rincian.total, status: b.status,
+})));
 lihat('/bookings/:kode', 'booking', async (req) => tanpaTiket(await ambilBooking(kodeDari(req))));
 ubah('post', '/bookings/:kode/jadwal', 'booking', 'Mengubah jadwal booking', async (req, { tanggal, jam }) => tanpaTiket(await ubahJadwal(kodeDari(req), { tanggal, jam }, req.staf.nama)));
 ubah('post', '/bookings/:kode/tiket', 'booking', 'Mengirim ulang e-ticket', async (req) => tanpaTiket(await tiketUlang(kodeDari(req), req.staf.nama)));

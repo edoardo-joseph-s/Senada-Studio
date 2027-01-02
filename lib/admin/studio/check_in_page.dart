@@ -1,82 +1,57 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/api.dart';
 import '../../models/dates.dart';
-import '../../models/order.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_icon.dart';
+import '../../widgets/overlays.dart';
 import '../admin_shell.dart';
 import '../admin_state.dart';
 import '../data/panel_bookings.dart';
 import '../widgets/panel_parts.dart';
 import 'studio_actions.dart';
 
-/// Hasil pemeriksaan satu e-ticket. [title] kosong berarti boleh masuk.
+/// Hasil pemeriksaan satu e-ticket. [problem] kosong berarti boleh masuk.
 typedef TicketCheck = ({
   PanelBooking? booking,
-  String? title,
-  String text,
+  String? problem,
+
+  /// Lewat batas telat, tapi studio masih boleh memulai sesinya.
   bool late,
 });
 
-/// Check-in dibuka 30 menit sebelum sesi.
-const _early = Duration(minutes: 30);
-
-TicketCheck checkTicket(AdminState admin, String code) {
-  final booking = admin.booking(code.trim().toUpperCase());
-  final now = admin.now();
-  TicketCheck rejected(String title, String text, {bool late = false}) =>
-      (booking: booking, title: title, text: text, late: late);
-
-  if (booking == null || booking.studio.slug != admin.studio.slug) {
+/// [code] berupa kode booking, atau isi QR e-ticket dari pemindai USB.
+/// Dengan [start] sesinya langsung dimulai.
+Future<TicketCheck> checkTicket(
+  AdminState admin,
+  String code, {
+  bool start = false,
+  bool force = false,
+}) async {
+  try {
+    final result = await admin.act(
+      'POST',
+      '/checkin',
+      start ? const {'bookings'} : const {},
+      {'qr': code.trim(), if (start) 'mulai': true, if (force) 'paksa': true},
+    );
+    final problem = result['masalah'];
+    return (
+      booking: PanelBooking.fromJson(result['booking']),
+      problem: problem?['pesan'] as String?,
+      late: problem?['bisaDipaksa'] == true,
+    );
+  } on ApiError catch (error) {
+    if (start || error.status != 404) rethrow;
     return (
       booking: null,
-      title: 'Kode nggak ketemu',
-      text:
+      problem:
           'Nggak ada booking dengan kode ini di studiomu. Cek lagi kodenya di '
           'e-ticket penyewa.',
       late: false,
     );
   }
-  final start = booking.start;
-  return switch (booking.status) {
-    OrderStatus.unpaid ||
-    OrderStatus.checking ||
-    OrderStatus.expired => rejected(
-      'Belum dibayar',
-      'Pembayarannya belum masuk. Minta penyewa menyelesaikannya di aplikasi.',
-    ),
-    OrderStatus.cancelled => rejected(
-      'Booking dibatalkan',
-      'Slotnya sudah dilepas, jadi e-ticket ini nggak berlaku lagi.',
-    ),
-    OrderStatus.noShow => rejected(
-      'Ditandai tidak datang',
-      'Slotnya sudah dilepas karena lewat batas telat.',
-    ),
-    _ when booking.checkedInAt != null => rejected(
-      'E-ticket sudah dipakai',
-      'Dipakai check-in ${booking.checkedInAt!.dayMonth}, jam '
-          '${booking.checkedInAt!.timeLabel}.',
-    ),
-    _ when start.dateOnly != now.dateOnly => rejected(
-      'Bukan jadwal hari ini',
-      'E-ticket ini untuk ${start.longLabel} jam ${start.timeLabel}. Minta '
-          'penyewa cek lagi jadwalnya.',
-    ),
-    _ when now.isBefore(start.subtract(_early)) => rejected(
-      'Belum waktunya check-in',
-      'Check-in dibuka jam ${start.subtract(_early).timeLabel}, 30 menit '
-          'sebelum sesi.',
-    ),
-    _ when now.isAfter(booking.lateLimit) => rejected(
-      'Lewat batas telat',
-      'Batas telatnya jam ${booking.lateLimit.timeLabel}. Kamu bisa tetap '
-          'mulai sesi atau tandai tidak datang.',
-      late: true,
-    ),
-    _ => (booking: booking, title: null, text: '', late: false),
-  };
 }
 
 class CheckInPage extends StatefulWidget {
@@ -91,21 +66,46 @@ class CheckInPage extends StatefulWidget {
 
 class _CheckInPageState extends State<CheckInPage> {
   late String _typed = widget.code ?? '';
-  late String? _code = widget.code;
+  String? _code;
+  TicketCheck? _result;
   bool _ready = false;
   int _resets = 0;
 
-  void _check() {
-    if (_typed.trim().isEmpty) return;
-    setState(() {
-      _code = _typed;
-      _ready = false;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+  }
+
+  Future<void> _check() async {
+    final code = _typed.trim();
+    if (code.isEmpty || !mounted) return;
+    final admin = context.admin;
+    await context.attempt(() async {
+      final result = await checkTicket(admin, code);
+      if (!mounted) return;
+      setState(() {
+        _code = code;
+        _result = result;
+        _ready = false;
+      });
     });
+  }
+
+  Future<void> _start(PanelBooking booking, {bool force = false}) async {
+    final admin = context.admin;
+    final started = await context.attempt(
+      () => checkTicket(admin, _code!, start: true, force: force),
+    );
+    if (!started || !mounted) return;
+    context.toast('Sesi ${booking.customer} dimulai');
+    _reset();
   }
 
   void _reset() => setState(() {
     _typed = '';
     _code = null;
+    _result = null;
     _ready = false;
     _resets++;
   });
@@ -113,7 +113,7 @@ class _CheckInPageState extends State<CheckInPage> {
   @override
   Widget build(BuildContext context) {
     final admin = context.admin;
-    if (admin.studioSessions(admin.now()).isEmpty) {
+    if (admin.day(admin.now())?.sessions.isEmpty ?? true) {
       return PanelScaffold(
         title: 'Check-in',
         area: PanelArea.checkIn,
@@ -132,8 +132,7 @@ class _CheckInPageState extends State<CheckInPage> {
         ],
       );
     }
-    final code = _code;
-    final check = code == null ? null : checkTicket(admin, code);
+    final check = _result;
     return PanelScaffold(
       title: 'Check-in',
       area: PanelArea.checkIn,
@@ -175,7 +174,7 @@ class _CheckInPageState extends State<CheckInPage> {
                   ),
                 ],
               )
-            else if (check.title == null)
+            else if (check.problem == null)
               _accepted(check.booking!)
             else
               _rejected(check),
@@ -215,12 +214,7 @@ class _CheckInPageState extends State<CheckInPage> {
         ),
         PanelButton(
           'Mulai Sesi',
-          onPressed: _ready
-              ? () {
-                  startSession(context, booking);
-                  _reset();
-                }
-              : null,
+          onPressed: _ready ? () => _start(booking) : null,
         ),
         PanelButton(
           'Pindai Lagi',
@@ -234,22 +228,28 @@ class _CheckInPageState extends State<CheckInPage> {
   Widget _rejected(TicketCheck check) {
     final booking = check.booking;
     return PanelCard(
-      title: check.title!,
+      title: booking == null
+          ? 'Kode nggak ketemu'
+          : check.late
+          ? 'Lewat batas telat'
+          : 'Belum bisa check-in',
       trailing: check.late
           ? const StatusDot('Telat', StatusKind.waiting)
           : const StatusDot('Ditolak', StatusKind.failed),
       spacing: AppSpace.md,
       children: [
-        PanelText(check.text),
-        InfoRow('Kode', booking?.code ?? _code!.trim()),
+        PanelText(
+          check.late
+              ? 'Batas telatnya jam ${booking!.lateLimit.timeLabel}. Kamu bisa '
+                    'tetap mulai sesi atau tandai tidak datang.'
+              : check.problem!,
+        ),
+        InfoRow('Kode', booking?.code ?? _code!),
         if (booking != null) InfoRow('Penyewa', booking.customer),
         if (check.late) ...[
           PanelButton(
             'Tetap Mulai Sesi',
-            onPressed: () {
-              startSession(context, booking!);
-              _reset();
-            },
+            onPressed: () => _start(booking!, force: true),
           ),
           PanelButton.outline(
             'Tandai Tidak Datang',
@@ -300,7 +300,7 @@ class _Camera extends StatelessWidget {
               child: AppIcon(
                 check == null
                     ? 'qr'
-                    : check!.title == null
+                    : check!.problem == null
                     ? 'check'
                     : 'close',
                 color: light,
@@ -311,7 +311,7 @@ class _Camera extends StatelessWidget {
           Text(
             check == null
                 ? 'Kamera belum aktif. Ketik kodenya atau pakai pemindai USB.'
-                : check!.title == null
+                : check!.problem == null
                 ? 'E-ticket terbaca'
                 : 'Terbaca, tapi belum bisa check-in',
             textAlign: TextAlign.center,

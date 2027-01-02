@@ -8,6 +8,12 @@ import 'package:material_ui/material_ui.dart';
 
 import 'overlays.dart';
 
+/// Tautan percakapan WhatsApp untuk nomor Indonesia, mis. `0812-3456-7890`.
+Uri whatsappUri(String phone) => Uri.https(
+  'wa.me',
+  '/${phone.replaceAll(RegExp(r'\D'), '').replaceFirst(RegExp('^0'), '62')}',
+);
+
 /// Foto dari galeri atau kamera, dikecilkan supaya muat di batas server.
 /// `null` kalau batal atau aksesnya ditolak.
 Future<Uint8List?> pickPhoto(

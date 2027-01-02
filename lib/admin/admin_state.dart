@@ -1,13 +1,16 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
+import '../data/api.dart';
+import '../data/live_data.dart';
 import '../models/dates.dart';
 import '../models/order.dart';
-import '../models/studio.dart';
-import 'data/panel_accounts.dart';
 import 'data/panel_bookings.dart';
 import 'data/panel_content.dart';
 import 'data/panel_gear.dart';
 import 'data/panel_log.dart';
+import 'data/panel_notices.dart';
 import 'data/panel_partners.dart';
 import 'data/panel_support.dart';
 
@@ -32,28 +35,32 @@ enum PanelAccess { none, view, edit }
 
 /// Hak akses dari tabel "Yang bisa dilakukan tiap peran" di design.
 enum PanelRole {
-  admin('Admin utama', team: true),
+  admin('Admin utama', 'admin_utama', team: true),
   finance(
     'Keuangan',
+    'keuangan',
     team: true,
     edit: {PanelArea.money},
     view: {PanelArea.booking, PanelArea.studios},
   ),
   support(
     'Layanan pengguna',
+    'layanan',
     team: true,
     edit: {PanelArea.booking, PanelArea.users},
     view: {PanelArea.money, PanelArea.studios, PanelArea.content},
   ),
   partner(
     'Mitra & konten',
+    'mitra_konten',
     team: true,
     edit: {PanelArea.studios, PanelArea.places, PanelArea.content},
     view: {PanelArea.booking},
   ),
-  owner('Pemilik'),
+  owner('Pemilik', 'pemilik'),
   manager(
     'Pengelola',
+    'pengelola',
     edit: {
       PanelArea.booking,
       PanelArea.schedule,
@@ -65,13 +72,20 @@ enum PanelRole {
   ),
   reception(
     'Resepsionis',
+    'resepsionis',
     edit: {PanelArea.schedule, PanelArea.checkIn},
     view: {PanelArea.booking},
   ),
-  operator('Operator', edit: {PanelArea.tools}, view: {PanelArea.schedule});
+  operator(
+    'Operator',
+    'operator',
+    edit: {PanelArea.tools},
+    view: {PanelArea.schedule},
+  );
 
   const PanelRole(
-    this.label, {
+    this.label,
+    this.key, {
     this.team = false,
     this.edit = const {},
     this.view = const {},
@@ -79,10 +93,15 @@ enum PanelRole {
 
   final String label;
 
+  /// Namanya di server.
+  final String key;
+
   /// Panel tim Senada, selain itu panel pemilik studio.
   final bool team;
   final Set<PanelArea> edit;
   final Set<PanelArea> view;
+
+  static PanelRole of(String key) => values.firstWhere((r) => r.key == key);
 
   PanelAccess access(PanelArea? area) {
     if (area == null || this == admin || this == owner || edit.contains(area)) {
@@ -93,346 +112,440 @@ enum PanelRole {
 }
 
 class PanelAccount {
-  const PanelAccount(this.name, this.email, this.role);
+  const PanelAccount(this.name, this.email, this.role, this.studioIds);
 
   final String name;
   final String email;
   final PanelRole role;
+
+  /// Studio yang bisa dibuka, kosong untuk tim Senada.
+  final List<String> studioIds;
 }
 
-/// Orang yang punya akses atau undangan ke panel.
+/// Orang yang punya akses ke panel.
 class PanelMember {
-  PanelMember(
-    this.account, {
-    this.twoStep = true,
-    this.lastSignIn = '—',
-    this.invited = false,
-    this.employer = '',
-  });
+  PanelMember.fromJson(Map<String, dynamic> json)
+    : uid = json['uid'],
+      email = json['email'],
+      role = PanelRole.of(json['peran']);
 
-  PanelAccount account;
-
-  /// Pemilik studio tempatnya bekerja, kosong untuk tim Senada.
-  final String employer;
-
-  /// Pemilik studio yang bisa dibukanya.
-  /// shortcut: dicocokkan lewat nama, jadi dua pemilik bernama sama akan
-  /// saling melihat studionya. Pakai id akun saat datanya dari backend.
-  String get owner => account.role == PanelRole.owner ? account.name : employer;
-  bool twoStep;
-  String lastSignIn;
-
-  /// Belum menerima undangannya.
-  bool invited;
+  final String uid;
+  final String email;
+  final PanelRole role;
 }
 
-/// Pilihan notifikasi di Pengaturan studio.
-class StudioAlert {
-  StudioAlert(this.title, this.via);
+typedef _Json = Map<String, dynamic>;
 
-  final String title;
-  final String via;
-  bool on = true;
-}
+/// Sesi dan data panel. Semua datanya dari server dan ikut berubah begitu
+/// aplikasi penyewa atau panel lain mengubahnya.
+class AdminState extends LiveData {
+  AdminState(super.api, super.login, {this.now = wibNow});
 
-class PanelInvite {
-  const PanelInvite(this.account, {required this.from, required this.place});
-
-  final PanelAccount account;
-  final String from;
-
-  /// Tempat bergabung, mis. `Tim Senada` atau nama studio.
-  final String place;
-}
-
-enum SignInResult { ok, wrong, locked, noAccess }
-
-/// Sesi dan data panel.
-/// shortcut: semua data di memori, hilang saat halaman dimuat ulang dan belum
-/// terhubung ke aplikasi mobile. Ganti dengan panggilan ke backend `/api/panel`.
-class AdminState extends ChangeNotifier {
-  AdminState({DateTime Function()? clock})
-    : now = clock ?? (() => DateTime(2026, 12, 27, 13, 40));
-
-  /// Waktu contoh dari design, supaya cocok dengan datanya.
   final DateTime Function() now;
 
-  static const maxAttempts = 5;
+  /// Sesi yang tersimpan di browser sedang dibuka.
+  bool opening = true;
+  bool _signedIn = false;
 
-  PanelAccount? _account;
-  final _accounts = {for (final a in panelAccounts) a.email: a};
-  final _passwords = <String, String>{};
-  final _attempts = <String, int>{};
-  final _rememberedEmails = <String>{};
+  /// Alasan akunnya diblokir.
+  String? blockedReason;
 
-  PanelAccount? get account => _account;
-  PanelAccount? accountOf(String email) => _accounts[_key(email)];
+  /// Kenapa sesinya belum bisa dibuka. Dicoba lagi otomatis.
+  ApiError? sessionError;
+  Timer? _retry;
 
-  /// Perangkat yang sudah diingat tidak diminta kode lagi.
-  bool isRemembered(String email) => _rememberedEmails.contains(_key(email));
-  int attemptsLeft(String email) => maxAttempts - (_attempts[_key(email)] ?? 0);
-
-  static String _key(String email) => email.trim().toLowerCase();
-
-  /// Cek email dan kata sandi. Akunnya baru masuk lewat [signIn].
-  SignInResult checkPassword(String email, String password) {
-    final key = _key(email);
-    if (attemptsLeft(key) <= 0) return SignInResult.locked;
-    if (password != (_passwords[key] ?? temporaryPassword)) {
-      _attempts[key] = (_attempts[key] ?? 0) + 1;
-      return attemptsLeft(key) <= 0 ? SignInResult.locked : SignInResult.wrong;
+  @override
+  Future<void> openSession() async {
+    _retry?.cancel();
+    opening = login.verified;
+    _signedIn = false;
+    blockedReason = null;
+    sessionError = null;
+    _studioId = null;
+    if (!login.verified) return;
+    try {
+      await api.send('POST', '/akun/masuk', const {});
+      _signedIn = true;
+    } on ApiError catch (error) {
+      if (error.data['diblokir'] == true) {
+        blockedReason = error.data['alasan'];
+      } else if (error.status == 401) {
+        await login.signOut();
+      } else {
+        sessionError = error;
+        _retry = Timer(const Duration(seconds: 3), restart);
+        return;
+      }
     }
-    if (renterEmails.contains(key)) return SignInResult.noAccess;
-    if (!_accounts.containsKey(key)) {
-      _attempts[key] = (_attempts[key] ?? 0) + 1;
-      return SignInResult.wrong;
-    }
-    _attempts.remove(key);
-    return SignInResult.ok;
+    opening = false;
   }
 
-  void signIn(PanelAccount account, {bool remember = false}) {
-    _accounts[_key(account.email)] = account;
-    if (remember) _rememberedEmails.add(_key(account.email));
-    _account = account;
-    _studio = null;
-    for (final m in members.where((m) => m.account.email == account.email)) {
-      m
-        ..account = account
-        ..invited = false
-        ..twoStep = true
-        ..lastSignIn = 'Hari ini, ${now().timeLabel}';
+  @override
+  void dispose() {
+    _retry?.cancel();
+    super.dispose();
+  }
+
+  Future<void> refreshVerified() async {
+    await login.reload();
+    await restart();
+  }
+
+  // ---- Akun ----
+
+  static const _mePath = '/panel/saya';
+
+  /// Akun panel yang masuk, `null` kalau tidak punya akses. Perannya langsung
+  /// ikut berubah kalau diganti.
+  PanelAccount? get account {
+    if (!_signedIn) return null;
+    final me = read(_mePath, {'staf'}, _json);
+    if (me == null) {
+      // Mitra yang studionya belum disetujui cuma bisa membuka pendaftaran.
+      return errorOf(_mePath)?.status == 403 && applicationsOfMine.isNotEmpty
+          ? PanelAccount(
+              applicationsOfMine.first.manager,
+              login.email ?? '',
+              PanelRole.owner,
+              const [],
+            )
+          : null;
     }
-    notifyListeners();
+    return PanelAccount(me['nama'], me['email'], PanelRole.of(me['peran']), [
+      ...me['studioIds'] ?? const [],
+    ]);
   }
 
-  late final members = [
-    for (final account in panelAccounts)
-      PanelMember(
-        account,
-        employer: account.role.team ? '' : 'Bagas Wirawan',
-        twoStep: account.role != PanelRole.partner,
-        lastSignIn: switch (account.role) {
-          PanelRole.admin => 'Hari ini, 08:52',
-          PanelRole.finance => 'Hari ini, 09:10',
-          PanelRole.support => 'Hari ini, 12:03',
-          _ => '26 Des, 17:40',
-        },
-      ),
-    PanelMember(teamInvite.account, invited: true),
-  ];
-
-  bool isMember(String email) =>
-      members.any((m) => m.account.email == _key(email));
-
-  /// Undangan untuk [email], atau undangan contoh kalau emailnya kosong.
-  PanelInvite? inviteFor(String email) {
-    final key = _key(email);
-    if (key == studioInvite.account.email) return studioInvite;
-    final account = members
-        .where((m) => m.invited && (key.isEmpty || m.account.email == key))
-        .firstOrNull
-        ?.account;
-    if (account == null) return null;
-    if (account.role == PanelRole.owner) {
-      return PanelInvite(account, from: 'Tim Senada', place: 'Senada Studio');
-    }
-    final sample = account.role.team ? teamInvite : studioInvite;
-    return PanelInvite(account, from: sample.from, place: sample.place);
-  }
-
-  void invite(String email, PanelRole role) =>
-      act('Mengundang ${_key(email)}', _membersPage(role), () {
-        final key = _key(email);
-        members.add(
-          PanelMember(
-            PanelAccount(key.split('@').first, key, role),
-            invited: true,
-            employer: role.team ? '' : studio.manager,
-          ),
-        );
-      });
-
-  bool canInviteOwner(String email) {
-    final role = members
-        .where((m) => m.account.email == _key(email))
-        .firstOrNull
-        ?.account
-        .role;
-    return role == null || role == PanelRole.owner;
-  }
-
-  /// Mengundang mitra mendaftarkan studionya.
-  void inviteStudio(String name, String email) =>
-      act('Mengundang studio $name', 'Studio', () {
-        final key = _key(email);
-        if (!isMember(key)) {
-          members.add(
-            PanelMember(PanelAccount('', key, PanelRole.owner), invited: true),
-          );
-        }
-        applications.add(
-          StudioApplication(email: key, name: name, submittedAt: now()),
-        );
-      });
-
-  /// Pendaftaran milik akun ini yang belum selesai.
-  StudioApplication? get registration => applications
-      .where((a) => a.email == _account?.email && !a.opened)
-      .lastOrNull;
-
-  /// Pendaftaran menggantikan panel selama belum ada studio yang bisa dibuka,
-  /// dan sekali saat hasilnya disetujui.
-  bool get mustRegister =>
-      _account?.role == PanelRole.owner &&
-      (ownStudios.isEmpty ||
-          registration?.status == ApplicationStatus.approved);
-
-  void startRegistration() => change(
-    () => applications.add(
-      StudioApplication(email: _account!.email, submittedAt: now()),
-    ),
+  Future<void> rename(String name) => change(
+    'PATCH',
+    '/akun',
+    body: {'nama': name.trim()},
+    topics: const {'staf'},
   );
 
-  /// Nama studio jadi alamat halamannya, jadi tidak boleh kembar.
-  bool isStudioNameTaken(String name, StudioApplication application) {
-    final slug = slugOf(name.trim());
-    return studios.any((s) => s.slug == slug) ||
-        applications.any(
-          (a) => a != application && a.waiting && slugOf(a.name) == slug,
+  PanelAccess access(PanelArea? area) =>
+      account?.role.access(area) ?? PanelAccess.none;
+
+  bool get _team => account?.role.team ?? false;
+  String get _root => _team ? '/panel/tim' : '/panel/studio/$_currentId';
+
+  /// Mengubah data di server. [path] dihitung dari panel yang sedang dibuka,
+  /// mis. `/bookings/SND-2712-084/batal`.
+  Future<dynamic> act(
+    String method,
+    String path,
+    Set<String> topics, [
+    Object? body,
+  ]) => change(method, '$_root$path', body: body, topics: topics);
+
+  static _Json _json(dynamic json) => json;
+
+  /// Daftar dari server, kosong selama dimuat atau kalau bukan haknya.
+  List<T> _list<T>(
+    PanelArea? area,
+    String path,
+    Set<String> topics,
+    T Function(_Json json) parse,
+  ) => access(area) == PanelAccess.none
+      ? const []
+      : read(path, topics, (json) => [for (final item in json) parse(item)]) ??
+            const [];
+
+  List<PanelNotice> get notices => _list(
+    _team ? PanelArea.booking : null,
+    '$_root/notifikasi',
+    const {'bookings', 'rekening', 'pendaftaran', 'ulasan', 'pencairan'},
+    PanelNotice.fromJson,
+  );
+
+  /// Anggota tim Senada, atau staf [studio].
+  List<PanelMember> get members => _list(
+    _team ? PanelArea.rules : PanelArea.staff,
+    _team ? '/panel/tim/anggota' : '$_root/staf',
+    const {'staf'},
+    PanelMember.fromJson,
+  );
+
+  /// Memberi akses, lalu mengirim tautan untuk membuat kata sandinya.
+  Future<void> invite(String email, PanelRole role) async {
+    await setRole(email, role);
+    await login.sendPasswordReset(email.trim());
+  }
+
+  Future<void> setRole(String email, PanelRole role) => act(
+    'PUT',
+    _team ? '/anggota' : '/staf',
+    const {'staf'},
+    {'email': email.trim(), 'peran': role.key},
+  );
+
+  Future<void> removeMember(PanelMember member) => act(
+    'DELETE',
+    '${_team ? '/anggota' : '/staf'}/${member.uid}',
+    const {'staf'},
+  );
+
+  // ---- Booking ----
+
+  List<PanelBooking> bookingsIn(DateTime month) => _list(
+    PanelArea.booking,
+    '$_root/bookings?bulan=${dateKey(month).substring(0, 7)}',
+    const {'bookings'},
+    PanelBooking.fromJson,
+  );
+
+  /// Sesi bulan lalu sampai bulan depan, dari yang paling akhir.
+  /// shortcut: dimuat utuh per bulan, pecah per halaman di server kalau
+  /// bookingnya sudah ribuan sebulan.
+  List<PanelBooking> get bookings {
+    final (:year, :month) = (year: now().year, month: now().month);
+    return [
+      for (final offset in [1, 0, -1])
+        ...bookingsIn(DateTime(year, month + offset)),
+    ];
+  }
+
+  /// Isi lengkap satu booking, `null` kalau kodenya tidak ada.
+  PanelBooking? booking(String code) =>
+      access(PanelArea.booking) == PanelAccess.none ||
+          !RegExp(r'^[\w-]+$').hasMatch(code)
+      ? null
+      : read('$_root/bookings/$code', const {
+          'bookings',
+        }, (json) => PanelBooking.fromJson(json));
+
+  List<PanelBooking> bookingsOf(String uid) => _list(
+    PanelArea.booking,
+    '/panel/tim/bookings?uid=$uid',
+    const {'bookings'},
+    PanelBooking.fromJson,
+  );
+
+  /// Jam mulai yang masih kosong di room milik [booking] pada [date].
+  List<int> freeHours(PanelBooking booking, DateTime date) =>
+      read(
+        '/studios/${booking.studioId}/jadwal?tanggal=${dateKey(date)}',
+        const {'slots', 'studios'},
+        (json) => DaySchedule.fromJson(json),
+      )?.startsOf(booking.roomId) ??
+      const [];
+
+  /// Aturan yang berlaku untuk booking baru.
+  Rules? get currentRules => read('/pendaftaran/aturan', const {
+    'konten',
+  }, (json) => Rules.fromJson(json));
+
+  // ---- Uang ----
+
+  /// Booking dengan uang yang masuk setelah batas bayar.
+  List<PanelBooking> get latePayments => _list(
+    PanelArea.money,
+    '/panel/tim/pembayaran/dicek',
+    const {'bookings'},
+    PanelBooking.fromJson,
+  );
+
+  /// Booking yang punya refund, batas kirim terdekat dulu.
+  List<PanelBooking> get refunds =>
+      _list(
+        PanelArea.money,
+        '/panel/tim/refund?status=menunggu_rekening,menunggu,ditahan,gagal,terkirim',
+        const {'bookings'},
+        PanelBooking.fromJson,
+      ).toList()..sort(
+        (a, b) => (a.refund!.due ?? a.refund!.cancelledAt).compareTo(
+          b.refund!.due ?? b.refund!.cancelledAt,
+        ),
+      );
+  int refundCount(RefundStatus status) =>
+      refunds.where((b) => b.refund!.status == status).length;
+
+  _Json? get _payoutPlan => access(PanelArea.money) == PanelAccess.none
+      ? null
+      : read('/panel/tim/pencairan', const {
+          'bookings',
+          'rekening',
+          'pencairan',
+        }, _json);
+  List<Payout> get payouts => [
+    for (final payout in _payoutPlan?['studio'] ?? const [])
+      Payout.fromJson(payout),
+  ];
+
+  /// Minggu sesi yang dicairkan, mis. `21–27 Des 2026`.
+  String get payoutWeek => _payoutPlan == null
+      ? ''
+      : dateRangeLabel(
+          DateTime.parse(_payoutPlan!['dari']),
+          DateTime.parse(_payoutPlan!['sampai']),
         );
+  List<PastPayout> get pastPayouts => _list(
+    PanelArea.money,
+    '/panel/tim/pencairan/riwayat',
+    const {'pencairan'},
+    PastPayout.fromJson,
+  );
+  List<AccountCheck> get accountChecks => _list(
+    PanelArea.money,
+    '/panel/tim/rekening',
+    const {'rekening'},
+    AccountCheck.fromJson,
+  );
+
+  // ---- Mitra dan pengguna ----
+
+  List<PanelStudio> get studios => _list(
+    PanelArea.studios,
+    '/panel/tim/studios',
+    const {'studios'},
+    (json) => PanelStudio.fromJson(json['id'], json),
+  );
+  PanelStudio? studioOf(String id) =>
+      studios.where((s) => s.id == id).firstOrNull;
+  List<StudioApplication> get applications => _list(
+    PanelArea.studios,
+    '/panel/tim/pendaftaran',
+    const {'pendaftaran'},
+    StudioApplication.fromJson,
+  );
+  int get waitingApplications =>
+      applications.where((a) => a.status == ApplicationStatus.review).length;
+
+  /// Ulasan terbaru, atau cuma yang [reported].
+  List<PanelReview> reviews({bool reported = false}) => _list(
+    PanelArea.studios,
+    '/panel/tim/ulasan${reported ? '?dilaporkan=1' : ''}',
+    const {'ulasan'},
+    PanelReview.fromJson,
+  );
+
+  List<PanelUser> get users => _list(
+    PanelArea.users,
+    '/panel/tim/pengguna',
+    const {'users'},
+    PanelUser.fromJson,
+  );
+
+  /// Satu pengguna, juga yang mendaftar sebelum 200 pengguna terbaru.
+  PanelUser? user(String email) => _list(
+    PanelArea.users,
+    '/panel/tim/pengguna?q=${Uri.encodeQueryComponent(email)}',
+    const {'users'},
+    PanelUser.fromJson,
+  ).firstOrNull;
+
+  /// Percakapan, yang paling lama menunggu dulu.
+  List<SupportTicket> tickets(TicketStatus status) => _list(
+    PanelArea.users,
+    '/panel/tim/bantuan?status=${status.key}',
+    const {'percakapan'},
+    SupportTicket.fromJson,
+  );
+
+  // ---- Isi aplikasi ----
+
+  _Json? _content(String id) => access(PanelArea.content) == PanelAccess.none
+      ? null
+      : read(
+          '/panel/tim/konten/$id',
+          const {'konten'},
+          // Server mengirim `null` kalau belum pernah diisi.
+          (json) => json ?? const <String, dynamic>{},
+        );
+
+  List<PanelBanner> get banners => [
+    for (final item in _content('banner')?['isi'] ?? const [])
+      PanelBanner.fromJson(item),
+  ];
+  List<Faq> get faqs => [
+    for (final item in _content('faq')?['isi'] ?? const []) Faq.fromJson(item),
+  ];
+  List<Policy> get policies => [
+    for (final (slug, title) in const [
+      ('syarat', 'Syarat & Ketentuan'),
+      ('privasi', 'Kebijakan Privasi'),
+    ])
+      if (_content(slug) case final json? when json.isNotEmpty)
+        Policy.fromJson(slug, title, json),
+  ];
+
+  Future<void> saveContent(String id, List<Object> items, {String? version}) =>
+      act(
+        'PUT',
+        '/konten/$id',
+        const {'konten'},
+        {'isi': items, 'versi': ?version},
+      );
+
+  _Json? get _options =>
+      read('/konten/pilihan', const {'konten'}, (json) => json['isi'] as _Json);
+  List<String> options(OptionKind kind) => [
+    ...?(_options?[kind.key] as List?)?.cast<String>(),
+  ];
+  Future<void> saveOptions(OptionKind kind, List<String> values) => act(
+    'PUT',
+    '/pilihan',
+    const {'konten'},
+    {..._options!, kind.key: values},
+  );
+
+  PanelRules? get rules => access(PanelArea.rules) == PanelAccess.none
+      ? null
+      : read('/panel/tim/aturan', const {
+          'konten',
+        }, (json) => PanelRules.fromJson(json));
+
+  /// Tindakan terbaru dulu.
+  List<LogEntry> get log => _list(PanelArea.rules, '/panel/tim/log', const {
+    'log',
+  }, LogEntry.fromJson);
+
+  // ---- Panel studio ----
+
+  String? _studioId;
+  String get _currentId {
+    final ids = account?.studioIds ?? const [];
+    return ids.contains(_studioId) ? _studioId! : ids.firstOrNull ?? '-';
   }
 
-  /// shortcut: kotanya ditebak dari alamat. Ambil dari titik peta setelah ada
-  /// peta di isiannya.
-  void submitRegistration(StudioApplication application) => change(() {
-    application
-      ..name = application.name.trim()
-      ..manager = _account!.name
-      ..status = ApplicationStatus.review
-      ..submittedAt = now()
-      ..fixes = []
-      ..message = ''
-      ..checked.clear();
-    if (application.area.isEmpty) {
-      application.area =
-          areas.keys
-              .where((area) => application.address.contains(area))
-              .firstOrNull ??
-          areas.keys.first;
-    }
-  });
+  /// Studio yang bisa dibuka akun ini, yang belum termuat dilewati.
+  List<PanelStudio> get ownStudios => [
+    for (final id in account?.studioIds ?? const <String>[])
+      ?read('/panel/studio/$id/', const {
+        'studios',
+      }, (json) => PanelStudio.fromJson(id, json)),
+  ];
 
-  void openApproved(StudioApplication application) => change(() {
-    application.opened = true;
-    _studio = ownStudios.firstWhere((s) => s.name == application.name);
-  });
-
-  void changeRole(PanelMember member, PanelRole role) {
-    final old = member.account;
-    act(
-      'Mengganti peran ${old.name} jadi ${role.label}',
-      _membersPage(role),
-      () {
-        member.account = PanelAccount(old.name, old.email, role);
-        if (!member.invited) _accounts[old.email] = member.account;
-      },
-    );
+  /// Studio yang sedang dibuka. Cuma dipakai setelah [ownStudios] termuat.
+  PanelStudio get studio {
+    final own = ownStudios;
+    return own.where((s) => s.id == _currentId).firstOrNull ?? own.first;
   }
 
-  /// Akunnya ikut dihapus supaya tidak bisa masuk lagi.
-  void removeMember(PanelMember member) {
-    final account = member.account;
-    act(
-      member.invited
-          ? 'Membatalkan undangan ${account.email}'
-          : 'Mencabut akses ${account.name}',
-      _membersPage(account.role),
-      () {
-        members.remove(member);
-        _accounts.remove(account.email);
-        _rememberedEmails.remove(account.email);
-      },
-    );
-  }
-
-  static String _membersPage(PanelRole role) =>
-      role.team ? 'Tim & Akses' : 'Staf';
-
-  void signOut() {
-    _account = null;
+  void openStudio(String id) {
+    _studioId = id;
     notifyListeners();
   }
 
-  /// Kata sandi baru juga membuka akun yang terkunci.
-  void setPassword(String email, String password) {
-    _passwords[_key(email)] = password;
-    _attempts.remove(_key(email));
-  }
+  /// Sesi dan jam yang ditutup pada [date].
+  StudioDay? day(DateTime date) => read(
+    '$_root/jadwal?tanggal=${dateKey(date)}',
+    const {'bookings', 'slots'},
+    (json) => StudioDay.fromJson(json),
+  );
 
-  PanelAccess access(PanelArea? area) =>
-      _account?.role.access(area) ?? PanelAccess.none;
+  /// Penyewa yang belum datang hari ini.
+  List<PanelBooking> get arrivalsToday => [
+    for (final b in day(now())?.sessions ?? const <PanelBooking>[])
+      if (b.status == OrderStatus.active) b,
+  ];
 
-  final bookings = sampleBookings();
-  late final refunds = sampleRefunds(bookings);
-  final payouts = samplePayouts();
-
-  final studios = sampleStudios();
-  final banners = sampleBanners();
-  final autoNotices = sampleAutoNotices();
-  final promos = samplePromos();
-  final faqs = sampleFaqs();
-  final policies = samplePolicies();
-  final areas = sampleAreas();
-  final categories = sampleOptions([
-    'Rehearsal',
-    'Recording',
-    'Podcast',
-    'Mixing',
-  ]);
-  final roomTypes = sampleOptions(['Regular', 'Deluxe', 'VIP']);
-  final facilities = sampleOptions(['AC', 'Wi-Fi', 'Parkir', 'Operator']);
-
-  int studiosIn(String area) =>
-      studios.where((s) => s.published && s.info.city.startsWith(area)).length;
-  final applications = sampleApplications();
-  late final users = sampleUsers(bookings);
-  final reviews = sampleReviews();
-
-  int get reportedReviews => reviews.where((r) => r.report != null).length;
-  int get waitingApplications => applications.where((a) => a.waiting).length;
-  List<PanelBooking> bookingsOf(PanelUser user) =>
-      bookings.where((b) => b.email == user.email).toList();
-
-  /// Potongan Senada dari sesi yang sudah dipesan, dalam persen. Aturan baru
-  /// di [rules] cuma berlaku untuk booking berikutnya.
-  final commissionPercent = 10;
-  PanelRules rules = PanelRules.sample();
-
-  final tickets = sampleTickets();
-  int get openTickets =>
-      tickets.where((t) => t.status == TicketStatus.open).length;
-
-  /// Perangkat contoh di Akun Saya.
-  bool tabletSignedIn = true;
-
-  PanelStudio? _studio;
-
-  /// Studio milik akun yang masuk, atau milik pemilik tempatnya bekerja.
-  List<PanelStudio> get ownStudios {
-    final owner = members
-        .where((m) => m.account.email == _account?.email)
-        .firstOrNull
-        ?.owner;
-    return studios.where((s) => s.manager == owner).toList();
-  }
-
-  /// Orang yang bisa membuka panel [studio].
-  List<PanelMember> get staff =>
-      members.where((m) => m.owner == studio.manager).toList();
-
-  List<PanelReview> get studioReviews =>
-      reviews.where((r) => r.studio == studio.name && !r.hidden).toList();
+  List<PanelReview> get studioReviews => _list(
+    PanelArea.studioProfile,
+    '$_root/ulasan',
+    const {'ulasan'},
+    PanelReview.fromJson,
+  );
   List<PanelReview> get unanswered =>
       studioReviews.where((r) => r.reply == null).toList();
 
@@ -443,228 +556,88 @@ class AdminState extends ChangeNotifier {
         if (gear.condition != GearCondition.good) (room, gear),
   ];
 
-  /// Booking aktif yang belum mulai di [room].
-  List<PanelBooking> upcomingIn(PanelRoom room) => studioBookings
-      .where((b) => b.room == room.name && b.status == OrderStatus.active)
-      .toList();
+  Income? income(DateTime month) => access(PanelArea.income) == PanelAccess.none
+      ? null
+      : read(
+          '$_root/pendapatan?bulan=${dateKey(month).substring(0, 7)}',
+          const {'bookings', 'pencairan', 'rekening'},
+          (json) => Income.fromJson(json),
+        );
 
-  /// Pendapatan per minggu, terbaru dulu.
-  List<StudioWeek> get incomeWeeks {
-    final monday = now().dateOnly.addDays(1 - now().weekday);
-    final sessions = <String, (int, int)>{};
-    for (var day = 0; day < 7; day++) {
-      for (final b in studioSessions(monday.addDays(day))) {
-        final type = b.studio.room.replaceAll(' Room', '');
-        final (count, rent) = sessions[type] ?? (0, 0);
-        sessions[type] = (count + 1, rent + b.pricing.rent);
-      }
-    }
-    return [
-      if (sessions.isNotEmpty) StudioWeek(monday, sessions),
-      if (studio == studios.first) ...akustikaWeeks,
-    ];
+  Future<void> saveStudio(Map<String, dynamic> values) =>
+      act('PATCH', '/', const {'studios'}, values);
+  Future<void> saveRoom(PanelRoom room, {bool? open}) => act(
+    'PUT',
+    '/rooms/${room.id ?? 'baru'}',
+    const {'studios', 'slots'},
+    {...room.json, 'dibuka': open ?? room.open},
+  );
+
+  /// Booking di [room] yang belum selesai, sampai bulan depan.
+  List<PanelBooking> upcomingIn(PanelRoom room) => [
+    for (final b in bookings)
+      if (b.roomId == room.id && b.holdsSlot) b,
+  ];
+  Future<void> saveGear(PanelRoom room, List<Gear> gear) => act(
+    'PUT',
+    '/rooms/${room.id}/alat',
+    const {'studios'},
+    [for (final item in gear) item.json],
+  );
+
+  /// [password] diminta lagi supaya orang yang cuma meminjam laptop tidak bisa
+  /// mengganti tujuan uangnya.
+  Future<void> submitAccount(AccountDraft account, String password) async {
+    await login.confirmPassword(password);
+    await act('PUT', '/rekening', const {'rekening'}, account.json);
   }
 
-  /// Menyimpan isian studio, lalu menampilkannya kalau sudah lengkap.
-  void saveStudio(VoidCallback update) => change(() {
-    update();
-    if (studio.missing.isEmpty) studio.published = true;
-  });
+  // ---- Pendaftaran mitra ----
 
-  /// Rekening baru ditahan sampai diperiksa tim Senada.
-  void submitAccount(String label, String holder) => change(() {
-    final account = studio.account;
-    if (account.status == AccountStatus.ok) account.previous = account.label;
-    account
-      ..label = label
-      ..holder = holder
-      ..status = AccountStatus.checking;
-    for (final payout in payouts.where((p) => p.studio == studio.name)) {
-      payout.held = true;
-    }
-  });
+  /// Pendaftaran milik akun ini, terbaru dulu.
+  List<StudioApplication> get applicationsOfMine => _signedIn
+      ? read(
+              '/pendaftaran',
+              const {'pendaftaran'},
+              (json) => [
+                for (final item in json) StudioApplication.fromJson(item),
+              ],
+            ) ??
+            const []
+      : const [];
 
-  final studioAlerts = [
-    StudioAlert('Ada booking baru', 'Aplikasi dan email'),
-    StudioAlert('Jadwal diubah atau dibatalkan', 'Aplikasi dan email'),
-    StudioAlert('Penyewa telat 10 menit', 'Aplikasi'),
-    StudioAlert('Ada ulasan baru', 'Email'),
-    StudioAlert('Pencairan terkirim', 'Email'),
-  ];
+  /// Pendaftaran terakhir yang belum jadi studio.
+  StudioApplication? get registration =>
+      switch (applicationsOfMine.firstOrNull) {
+        final a? when a.status != ApplicationStatus.approved => a,
+        _ => null,
+      };
 
-  /// Studio yang sedang dibuka di panel studio.
-  PanelStudio get studio => _studio ?? ownStudios.first;
-  void openStudio(String name) =>
-      change(() => _studio = ownStudios.firstWhere((s) => s.name == name));
+  /// Pendaftaran menggantikan panel selama belum ada studio yang bisa dibuka.
+  bool get mustRegister =>
+      account?.role == PanelRole.owner && account!.studioIds.isEmpty;
 
-  /// Booking yang sudah dibayar di [studio].
-  List<PanelBooking> get studioBookings => bookings
-      .where((b) => b.paidAt != null && b.studio.slug == studio.slug)
-      .toList();
-
-  /// Sesi di [studio] pada tanggal [day], dari yang paling pagi.
-  List<PanelBooking> studioSessions(DateTime day) =>
-      studioBookings
-          .where(
-            (b) =>
-                b.status != OrderStatus.cancelled &&
-                b.start.dateOnly == day.dateOnly,
-          )
-          .toList()
-        ..sort((a, b) => a.start.compareTo(b.start));
-
-  /// Penyewa yang belum datang hari ini.
-  List<PanelBooking> get arrivalsToday =>
-      studioSessions(now())
-          .where((b) => b.status == OrderStatus.active && !b.isPlaying)
-          .toList();
-
-  final blocks = [
-    RoomBlock(
-      'akustika-space',
-      'Room 3',
-      DateTime(2026, 12, 27, 16),
-      DateTime(2026, 12, 27, 18),
-      'Servis AC',
-    ),
-  ];
-
-  PanelBooking? booking(String? code) =>
-      bookings.where((b) => b.code == code).firstOrNull;
-  PanelRefund? refundOf(PanelBooking booking) =>
-      refunds.where((r) => r.booking == booking).firstOrNull;
-  int refundCount(RefundStatus status) =>
-      refunds.where((r) => r.status == status).length;
-
-  /// Apakah ruangan buka dan masih kosong untuk satu sesi mulai [start].
-  bool isFree(
-    Studio studio,
-    String room,
-    DateTime start, {
-    PanelBooking? except,
-  }) {
-    final end = start.add(const Duration(hours: sessionHours));
-    final own = studios.where((s) => s.slug == studio.slug).firstOrNull;
-    return (own == null ||
-            own.isOpen(start, end) &&
-                !own.rooms.any((r) => r.name == room && !r.open)) &&
-        !isTaken(studio.slug, room, start, end, except: except);
-  }
-
-  /// Ada booking atau jam yang diblokir di antara [from] dan [to].
-  bool isTaken(
-    String studio,
-    String room,
-    DateTime from,
-    DateTime to, {
-    PanelBooking? except,
-  }) =>
-      bookings.any(
-        (b) =>
-            b != except &&
-            b.status.holdsSlot &&
-            b.studio.slug == studio &&
-            b.room == room &&
-            b.start.isBefore(to) &&
-            from.isBefore(b.end),
-      ) ||
-      blocks.any(
-        (b) =>
-            b.studio == studio &&
-            b.room == room &&
-            b.from.isBefore(to) &&
-            from.isBefore(b.to),
-      );
-
-  void cancelBooking(
-    PanelBooking booking, {
-    String reason = '',
-    int refund = 0,
-  }) => act('Membatalkan booking', booking.code, () {
-    booking.status = OrderStatus.cancelled;
-    if (refund == 0) return;
-    refunds.insert(
-      0,
-      PanelRefund(
-        booking,
-        reason: reason,
-        amount: refund,
-        cancelledAt: now(),
-        due: addWorkdays(now(), 7),
-        status: RefundStatus.needsAccount,
-      ),
+  /// Membuka pendaftaran baru, diisi dengan data [from] kalau mengajukan lagi.
+  Future<void> startRegistration([StudioApplication? from]) async {
+    final created = await change(
+      'POST',
+      '/pendaftaran',
+      body: const {},
+      topics: const {'pendaftaran'},
     );
-  });
-
-  /// Studio baru muncul di daftar, tapi belum tampil di aplikasi sampai
-  /// pemiliknya melengkapi ruangan dan foto.
-  /// Isian mitra langsung dipakai. Kalau sudah lengkap, studionya tampil.
-  void approve(StudioApplication a) =>
-      act('Menyetujui studio ${a.name}', 'Studio', () {
-        a
-          ..status = ApplicationStatus.approved
-          ..reviewedAt = now();
-        final studio =
-            PanelStudio(
-                Studio(
-                  name: a.name,
-                  room: '${a.rooms.firstOrNull?.type ?? 'Regular'} Room',
-                  area: a.area,
-                  city: areas.containsKey(a.area) ? a.area : 'Jakarta Barat',
-                  distanceKm: 0,
-                  pricePerHour: a.lowestPrice,
-                  rating: 0,
-                  photo: a.photos.firstOrNull ?? samplePhotos.first,
-                  address: a.address,
-                  categories: a.categories,
-                ),
-                partner: 'Kelola sendiri',
-                manager: a.manager,
-                rooms: a.rooms,
-                account: a.bank.valid
-                    ? PartnerAccount(a.bank.masked, holder: a.bank.owner)
-                    : PartnerAccount('Belum diisi'),
-                published: false,
-              )
-              ..about = a.about
-              ..photos = a.photos
-              ..whatsapp = a.whatsapp
-              ..facilities = a.facilities;
-        if (a.hoursRange case final range?) {
-          studio.hours = {for (final day in studio.hours.keys) day: range};
-        }
-        studio.published = studio.missing.isEmpty;
-        studios.add(studio);
-      });
-
-  /// Rekening yang cocok juga melepas pencairan yang ditahan.
-  void approveAccount(PanelStudio studio) =>
-      act('Menyetujui rekening ${studio.name}', 'Studio', () {
-        studio.account.status = AccountStatus.ok;
-        for (final payout in payouts.where((p) => p.studio == studio.name)) {
-          payout
-            ..held = false
-            ..bank = studio.account.label;
-        }
-      });
-
-  /// Tindakan terbaru dulu.
-  final log = sampleLog();
-
-  /// Mengubah data lalu memperbarui semua halaman yang memakainya.
-  void change(VoidCallback update) {
-    update();
-    notifyListeners();
+    if (from != null) await _putRegistration(created['id'], from.json);
   }
 
-  /// Seperti [change], tapi tindakan tim Senada dicatat di Log Aktivitas.
-  void act(String text, String about, [VoidCallback? update]) => change(() {
-    update?.call();
-    final account = _account!;
-    if (account.role.team) {
-      log.insert(0, LogEntry(now(), account.name, text, about));
-    }
-  });
+  /// Menyimpan isian, sekaligus mengirimnya ke tim Senada kalau [submit].
+  Future<void> saveRegistration(StudioApplication a, {bool submit = false}) =>
+      _putRegistration(a.id, {...a.json, 'ajukan': submit});
+
+  Future<void> _putRegistration(String id, Map<String, Object?> body) => change(
+    'PUT',
+    '/pendaftaran/$id',
+    body: body,
+    topics: const {'pendaftaran'},
+  );
 }
 
 class AdminScope extends InheritedNotifier<AdminState> {
@@ -678,16 +651,6 @@ extension AdminContext on BuildContext {
   /// `null` kalau perannya cuma boleh melihat, jadi tombolnya nonaktif.
   VoidCallback? ifCanEdit(PanelArea area, VoidCallback action) =>
       admin.access(area) == PanelAccess.edit ? action : null;
-}
-
-/// Syarat kata sandi baru, `null` kalau sudah benar.
-String? passwordProblem(String password, String repeated) {
-  if (password.length < 10 ||
-      !password.contains(RegExp('[A-Za-z]')) ||
-      !password.contains(RegExp('[0-9]'))) {
-    return 'Minimal 10 karakter, pakai huruf dan angka.';
-  }
-  return password == repeated ? null : 'Kata sandinya belum sama.';
 }
 
 final _email = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');

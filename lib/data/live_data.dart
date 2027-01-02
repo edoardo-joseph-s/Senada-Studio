@@ -13,6 +13,9 @@ class _Entry {
   ApiError? error;
   bool stale = true;
   bool loading = false;
+
+  /// Kabar terakhir waktu datanya dipakai, lihat [LiveData.isLoading].
+  int usedAt = 0;
 }
 
 /// Data dari server yang ikut berubah begitu datanya berubah di database.
@@ -29,6 +32,7 @@ abstract class LiveData extends ChangeNotifier {
   StreamSubscription<String>? _changes;
   Timer? _reconnect;
   int _session = 0;
+  int _round = 0;
   bool _disposed = false;
 
   /// Menyiapkan akun yang baru masuk atau keluar.
@@ -68,9 +72,29 @@ abstract class LiveData extends ChangeNotifier {
     Set<String> topics,
     T Function(dynamic json) parse,
   ) {
-    final entry = _entries[path] ??= _Entry(topics);
+    final entry = (_entries[path] ??= _Entry(topics))..usedAt = _round;
     if (entry.stale && !entry.loading) _load(path, entry, parse);
     return entry.value as T?;
+  }
+
+  /// Data yang dipakai halaman sekarang tapi belum ada isinya.
+  Iterable<_Entry> get _empty =>
+      _entries.values.where((e) => e.usedAt == _round && e.value == null);
+
+  /// Masih ada yang dimuat pertama kali. Panggil setelah datanya dibaca.
+  bool get isLoading => _empty.any((e) => e.error == null);
+
+  /// Kenapa datanya tidak bisa dimuat. Yang tidak ditemukan atau bukan haknya
+  /// tidak dihitung, karena halamannya sendiri yang menjelaskan.
+  ApiError? get failure => _empty
+      .map((e) => e.error)
+      .where((e) => e != null && (e.status == 0 || e.status >= 500))
+      .firstOrNull;
+
+  @override
+  void notifyListeners() {
+    _round++;
+    super.notifyListeners();
   }
 
   /// Terisi kalau [path] belum pernah berhasil dimuat.
@@ -93,6 +117,8 @@ abstract class LiveData extends ChangeNotifier {
         ..error = null;
     } on ApiError catch (error) {
       entry.error = error;
+      // Aksesnya dicabut atau datanya dihapus, jadi yang lama jangan tampil.
+      if (error.status == 403 || error.status == 404) entry.value = null;
     } finally {
       entry.loading = false;
     }
@@ -122,6 +148,10 @@ abstract class LiveData extends ChangeNotifier {
     touch(topics);
     return result;
   }
+
+  /// Mengunggah foto dan mengembalikan alamatnya.
+  Future<String> uploadPhoto(Uint8List bytes) async =>
+      (await api.send('POST', '/foto', bytes))['url'];
 
   @override
   void dispose() {

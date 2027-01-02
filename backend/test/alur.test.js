@@ -412,11 +412,16 @@ test('pendaftaran mitra sampai studionya bisa dipesan', async () => {
   const { id } = await ok('POST', '/pendaftaran', tono.token);
   assert.equal((await ok('POST', '/pendaftaran', tono.token)).id, id); // nggak dobel
   const isi = {
-    nama: 'Harmoni Lab', tentang: 'Studio latihan', alamat: 'Jl. Palmerah Barat No. 21', area: 'Palmerah', kota: 'Jakarta Barat', whatsapp: '081200000000',
+    nama: 'Harmoni Lab', tentang: 'Studio latihan', alamat: 'Jl. Palmerah Barat No. 21', area: 'Palmerah', kota: 'Jakarta Barat', whatsapp: '081200000000', pengelola: 'Tono Wibowo',
     jamBuka: { seninKamis: [10, 22], jumat: [10, 22], akhirPekan: [9, 23] }, kategori: ['Rehearsal'], fasilitas: ['AC'],
     rooms: [{ nama: 'Room 1', tipe: 'Regular', kapasitas: 4, ukuran: '5 × 4 m', harga: 110000 }], fotoKtp: url, rekening: { bank: 'BCA', nomor: '0011223344', nama: 'Tono Wibowo' },
   };
+  const { url: punyaRaka } = await (await unggah(raka.token, PNG)).json();
+  await tolak(400, 'PUT', `/pendaftaran/${id}`, tono.token, { ...isi, fotoKtp: punyaRaka });
   await ok('PUT', `/pendaftaran/${id}`, tono.token, isi);
+  const lihatKtp = async (token) => (await fetch(`http://localhost:3998${url}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })).status;
+  assert.deepEqual(await Promise.all([null, raka.token, bagas.token, tono.token, admin.token].map(lihatKtp)), [401, 404, 404, 200, 200]);
+  assert.equal((await ok('GET', '/pendaftaran/aturan', tono.token)).komisi, 10);
   await tolak(400, 'PUT', `/pendaftaran/${id}`, tono.token, { ...isi, ajukan: true }); // belum ada foto
   const foto = await Promise.all(Array.from({ length: 6 }, async () => (await (await unggah(tono.token, PNG)).json()).url));
   await tolak(404, 'PUT', `/pendaftaran/${id}`, raka.token, { ...isi, foto, ajukan: true });

@@ -5,7 +5,6 @@ import '../../theme/app_theme.dart';
 import '../admin_shell.dart';
 import '../admin_state.dart';
 import '../csv.dart';
-import '../panel_pages.dart';
 import '../widgets/panel_parts.dart';
 import '../widgets/panel_table.dart';
 
@@ -27,14 +26,6 @@ class _LogPageState extends State<LogPage> {
   String _query = '';
   String _by = _everyone;
   String _period = _periods.keys.first;
-
-  /// Halaman yang berhubungan, kalau ada.
-  String? _path(String about) => about.startsWith('SND-')
-      ? '/booking/$about'
-      : switch (teamPages.where((p) => p.label == about).firstOrNull) {
-          final page? => '/${page.slug}',
-          null => null,
-        };
 
   @override
   Widget build(BuildContext context) {
@@ -114,10 +105,9 @@ class _LogPageState extends State<LogPage> {
                     e.text,
                     e.about,
                   ],
-                  onTap: switch (_path(e.about)) {
-                    final path? => () => context.open(path),
-                    null => null,
-                  },
+                  onTap: e.about.startsWith('SND-')
+                      ? () => context.open('/booking/${e.about}')
+                      : null,
                 ),
             ],
             footer: const Padding(
@@ -126,7 +116,8 @@ class _LogPageState extends State<LogPage> {
                 vertical: AppSpace.md,
               ),
               child: PanelCaption(
-                'Log disimpan 1 tahun dan nggak bisa diubah siapa pun.',
+                'Menampilkan 200 aktivitas terbaru. Log nggak bisa diubah dari '
+                'panel.',
               ),
             ),
           ),

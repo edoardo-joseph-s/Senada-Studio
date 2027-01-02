@@ -1,27 +1,26 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/dates.dart';
-import '../../models/order.dart';
 import '../../models/studio.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/overlays.dart';
 import '../admin_state.dart';
 import '../data/panel_bookings.dart';
+import '../data/panel_partners.dart';
 import '../widgets/panel_dialog.dart';
 import '../widgets/panel_parts.dart';
 
 /// Menutup satu room di jam tertentu supaya tidak bisa dipesan.
 Future<void> blockHours(
   BuildContext context, {
-  String? room,
+  PanelRoom? room,
   DateTime? start,
 }) async {
   final admin = context.admin;
   final studio = admin.studio;
   final today = admin.now().dateOnly;
   final dates = {
-    for (var i = 0; i <= 2 * maxDaysAhead; i++)
-      today.addDays(i).shortLabel: today.addDays(i),
+    for (var i = 0; i <= 60; i++) today.addDays(i).shortLabel: today.addDays(i),
   };
   const reasons = [
     'Dipakai di luar aplikasi',
@@ -29,23 +28,30 @@ Future<void> blockHours(
     'Studio tutup',
   ];
   final first =
-      start ??
-      today.add(
-        Duration(hours: (admin.now().hour + 1).clamp(openHour, closeHour - 1)),
-      );
-  var chosen = room ?? studio.rooms.first.name;
+      start ?? today.add(Duration(hours: (admin.now().hour + 1).clamp(0, 23)));
+  var chosen = (room ?? studio.rooms.first).id!;
   var date = first.shortLabel;
   var from = first.hour;
-  var to = (from + sessionHours).clamp(openHour, closeHour);
+  var to = (from + 2).clamp(1, 24);
   var reason = reasons.first;
   DateTime at(int hour) => dates[date]!.add(Duration(hours: hour));
-  String label(int hour) => '$hour:00';
   int hour(String label) => int.parse(label.split(':').first);
+  StudioDay? day() => admin.day(dates[date]!);
+  bool isTaken() =>
+      day()!.sessions.any(
+        (s) =>
+            s.roomId == chosen &&
+            s.start.isBefore(at(to)) &&
+            s.end.isAfter(at(from)),
+      ) ||
+      day()!.blocks.any(
+        (b) => b.roomId == chosen && b.from < to && b.to > from,
+      );
   String? problem() => to <= from
       ? 'Jam selesainya harus setelah jam mulai.'
       : !at(to).isAfter(admin.now())
       ? 'Jam ini sudah lewat.'
-      : admin.isTaken(studio.slug, chosen, at(from), at(to))
+      : day() != null && isTaken()
       ? 'Ada booking atau jam tutup di waktu ini. Pilih jam lain.'
       : null;
   final confirmed = await showPanelDialog(
@@ -53,10 +59,11 @@ Future<void> blockHours(
     title: 'Blokir jam',
     text: 'Jam ini nggak bisa dipesan lewat aplikasi.',
     confirm: 'Blokir',
-    canConfirm: () => problem() == null,
-    children: (_, update) => [
+    canConfirm: () => day() != null && problem() == null,
+    children: (dialog, update) => [
       FilterTabs(
-        {for (final room in studio.rooms) room.name: room.name},
+        // Lewat dialognya supaya ikut dibangun lagi begitu jadwalnya termuat.
+        {for (final room in dialog.admin.studio.rooms) room.id!: room.name},
         selected: chosen,
         onSelected: (value) {
           chosen = value;
@@ -75,8 +82,8 @@ Future<void> blockHours(
       FieldPair(
         PanelSelect(
           'Dari',
-          [for (var h = openHour; h < closeHour; h++) label(h)],
-          selected: label(from),
+          [for (var h = 0; h < 24; h++) hourLabel(h)],
+          selected: hourLabel(from),
           onSelected: (value) {
             from = hour(value);
             update();
@@ -84,8 +91,8 @@ Future<void> blockHours(
         ),
         PanelSelect(
           'Sampai',
-          [for (var h = openHour + 1; h <= closeHour; h++) label(h)],
-          selected: label(to),
+          [for (var h = 1; h <= 24; h++) hourLabel(h)],
+          selected: hourLabel(to),
           error: problem(),
           onSelected: (value) {
             to = hour(value);
@@ -105,40 +112,89 @@ Future<void> blockHours(
     ],
   );
   if (!confirmed || !context.mounted) return;
-  final block = RoomBlock(studio.slug, chosen, at(from), at(to), reason);
-  admin.change(() => admin.blocks.add(block));
-  context.toast('Jam ${block.hours} diblokir');
+  final blocked = await context.attempt(
+    () => admin.act(
+      'POST',
+      '/blokir',
+      const {'slots'},
+      {
+        'roomId': chosen,
+        'tanggal': dateKey(dates[date]!),
+        'dari': from,
+        'sampai': to,
+        'alasan': reason,
+      },
+    ),
+  );
+  if (blocked && context.mounted) {
+    context.toast('Jam ${hourLabel(from)}–${hourLabel(to)} diblokir');
+  }
 }
 
-Future<void> reopenHours(BuildContext context, RoomBlock block) async {
+Future<void> reopenHours(
+  BuildContext context,
+  RoomBlock block,
+  DateTime date,
+) async {
   final admin = context.admin;
+  final room = admin.studio.room(block.roomId)?.name ?? 'Room ini';
+  final hours = hoursText((block.from, block.to));
   final confirmed = await showPanelDialog(
     context,
     title: 'Buka lagi jam ini?',
-    text: '${block.room} jam ${block.hours} bisa dipesan lagi di aplikasi.',
+    text: '$room jam $hours bisa dipesan lagi di aplikasi.',
     confirm: 'Buka',
     cancel: 'Biarkan Tutup',
     width: 440,
   );
   if (!confirmed || !context.mounted) return;
-  admin.change(() => admin.blocks.remove(block));
-  context.toast('Jam sudah dibuka lagi');
+  final opened = await context.attempt(
+    () => admin.act(
+      'POST',
+      '/buka-blokir',
+      const {'slots'},
+      {
+        'roomId': block.roomId,
+        'tanggal': dateKey(date),
+        'dari': block.from,
+        'sampai': block.to,
+      },
+    ),
+  );
+  if (opened && context.mounted) context.toast('Jam sudah dibuka lagi');
 }
 
-void startSession(BuildContext context, PanelBooking booking) {
+/// Tindakan untuk satu booking, mis. `selesai`. [done] muncul kalau berhasil.
+Future<bool> _bookingAction(
+  BuildContext context,
+  PanelBooking booking,
+  String action,
+  String done, [
+  String? reason,
+]) async {
   final admin = context.admin;
-  admin.change(() => booking.checkedInAt = admin.now());
-  context.toast('Sesi ${booking.customer} dimulai');
+  final ok = await context.attempt(
+    () => admin.act(
+      'POST',
+      '/bookings/${booking.code}/$action',
+      const {'bookings', 'slots'},
+      {'alasan': ?reason},
+    ),
+  );
+  if (ok && context.mounted) context.toast(done);
+  return ok;
 }
 
-void finishSession(BuildContext context, PanelBooking booking) {
-  context.admin.change(() => booking.status = OrderStatus.done);
-  context.toast('Sesi selesai, room siap dipakai lagi');
-}
+Future<void> finishSession(BuildContext context, PanelBooking booking) =>
+    _bookingAction(
+      context,
+      booking,
+      'selesai',
+      'Sesi selesai, room siap dipakai lagi',
+    );
 
 /// Mengembalikan `true` kalau jadi ditandai.
 Future<bool> markNoShow(BuildContext context, PanelBooking booking) async {
-  final admin = context.admin;
   final confirmed = await showPanelDialog(
     context,
     title: 'Tandai tidak datang?',
@@ -155,18 +211,16 @@ Future<bool> markNoShow(BuildContext context, PanelBooking booking) async {
     ],
   );
   if (!confirmed || !context.mounted) return false;
-  admin.change(
-    () => booking
-      ..status = OrderStatus.noShow
-      ..noShowAt = admin.now(),
+  return _bookingAction(
+    context,
+    booking,
+    'tidak-datang',
+    'Penyewa ditandai tidak datang',
   );
-  context.toast('Penyewa ditandai tidak datang');
-  return true;
 }
 
 /// Pembatalan dari studio selalu refund penuh.
 Future<void> cancelByStudio(BuildContext context, PanelBooking booking) async {
-  final admin = context.admin;
   const reasons = [
     'Alat atau listrik bermasalah',
     'Jadwal bentrok',
@@ -183,7 +237,6 @@ Future<void> cancelByStudio(BuildContext context, PanelBooking booking) async {
     cancel: 'Nggak Jadi',
     children: (_, update) => [
       InfoRow('Penyewa', booking.customer),
-      InfoRow('Refund ke penyewa', rupiah(booking.pricing.total)),
       RadioRows(
         {for (final reason in reasons) reason: (reason, null)},
         label: 'Alasan',
@@ -196,12 +249,16 @@ Future<void> cancelByStudio(BuildContext context, PanelBooking booking) async {
     ],
   );
   if (!confirmed || !context.mounted) return;
-  admin.cancelBooking(booking, reason: reason, refund: booking.pricing.total);
-  context.toast('Booking dibatalkan, refund masuk antrean');
+  await _bookingAction(
+    context,
+    booking,
+    'batal',
+    'Booking dibatalkan, refund masuk antrean',
+    reason,
+  );
 }
 
 Future<void> undoNoShow(BuildContext context, PanelBooking booking) async {
-  final admin = context.admin;
   const played = 'Penyewa sudah main, lupa di-check-in';
   const roomTaken = 'Penyewa datang, tapi room sudah dipakai orang';
   var reason = played;
@@ -234,17 +291,16 @@ Future<void> undoNoShow(BuildContext context, PanelBooking booking) async {
     ],
   );
   if (!confirmed || !context.mounted) return;
-  if (reason == roomTaken) {
-    admin.cancelBooking(booking, reason: reason, refund: booking.pricing.total);
-    context.toast('Booking dibatalkan, refund masuk antrean');
-    return;
-  }
-  admin.change(
-    () => booking
-      ..status = OrderStatus.done
-      ..checkedInAt = booking.start,
+  final cancelled = reason == roomTaken;
+  await _bookingAction(
+    context,
+    booking,
+    'batal-tanda',
+    cancelled
+        ? 'Booking dibatalkan, refund masuk antrean'
+        : 'Tanda dibatalkan, penyewa sudah dikabari',
+    cancelled ? 'room_dipakai' : 'sudah_main',
   );
-  context.toast('Tanda dibatalkan, penyewa sudah dikabari');
 }
 
 /// Booking berikutnya yang belum datang.

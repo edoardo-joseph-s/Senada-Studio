@@ -2,9 +2,10 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
+import '../models/dates.dart';
 import '../widgets/app_icon.dart';
+import '../widgets/overlays.dart';
 import 'admin_state.dart';
-import 'data/panel_notices.dart';
 import 'panel_pages.dart';
 import 'widgets/panel_dialog.dart';
 import 'widgets/panel_parts.dart';
@@ -41,6 +42,8 @@ class PanelScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final admin = context.admin;
+    final waiting = admin.isLoading || admin.failure != null;
     final wide = MediaQuery.sizeOf(context).width >= 1024;
     return Scaffold(
       drawer: wide ? null : const Drawer(width: 248, child: _Sidebar()),
@@ -62,12 +65,15 @@ class PanelScaffold extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       spacing: AppSpace.xl,
                       children: [
-                        if (context.admin.access(area) == PanelAccess.view)
+                        if (admin.access(area) == PanelAccess.view)
                           const PanelNote(
                             'Peranmu cuma bisa melihat halaman ini, nggak bisa '
                             'mengubahnya.',
                           ),
-                        ...children,
+                        if (waiting)
+                          LoadState(admin.failure, onRetry: admin.touch)
+                        else
+                          ...children,
                       ],
                     ),
                   ),
@@ -180,7 +186,9 @@ class _StudioSwitcher extends StatelessWidget {
         ],
         onSelected: (name) {
           if (name == _addStudio) return context.goTo('/daftar');
-          admin.openStudio(name);
+          admin.openStudio(
+            admin.ownStudios.firstWhere((s) => s.name == name).id,
+          );
           context.goTo('/');
         },
         builder: (open) => Semantics(
@@ -467,14 +475,10 @@ class _Notices extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final admin = context.admin;
-    final notices = admin.account!.role.team
-        ? teamNotices
-        // Contohnya cuma ada untuk Akustika Space.
-        : admin.studio == admin.studios.first
-        ? studioNotices
-        : const <PanelNotice>[];
+    final team = admin.account!.role.team;
+    final notices = admin.notices;
+    final now = admin.now();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -503,7 +507,7 @@ class _Notices extends StatelessWidget {
           InkWell(
             onTap: () {
               Navigator.pop(context);
-              context.goTo(notice.path);
+              context.goTo(notice.path(team: team));
             },
             child: Padding(
               padding: const EdgeInsets.symmetric(
@@ -513,16 +517,8 @@ class _Notices extends StatelessWidget {
               child: Row(
                 spacing: AppSpace.md,
                 children: [
-                  Semantics(
-                    label: notice.unread ? 'Belum dibaca' : null,
-                    child: CircleAvatar(
-                      radius: 4,
-                      backgroundColor: notice.unread
-                          ? colors.accent
-                          : colors.border,
-                    ),
-                  ),
                   Expanded(child: TwoLines(notice.title, notice.text)),
+                  PanelCaption(agoLabel(notice.time, now)),
                 ],
               ),
             ),
@@ -541,13 +537,13 @@ Future<void> confirmSignOut(BuildContext context) async {
     title: admin.account!.role.team
         ? 'Keluar dari panel?'
         : 'Keluar dari panel studio?',
-    text: 'Kamu perlu masuk lagi dengan kode autentikator.',
+    text: 'Kamu perlu masuk lagi buat membuka panel.',
     confirm: 'Ya, Keluar',
     width: 440,
   );
   if (!leave) return;
   navigator.popUntil((route) => route.isFirst);
-  admin.signOut();
+  await admin.login.signOut();
 }
 
 class _ProfileMenu extends StatelessWidget {
@@ -592,7 +588,7 @@ class _ProfileMenu extends StatelessWidget {
                     children: [
                       PanelText(account.name, strong: true),
                       PanelCaption(
-                        '${team ? 'Tim Senada' : 'Akustika Music Group'} · '
+                        '${team ? 'Tim Senada' : context.admin.studio.name} · '
                         '${account.role.label}',
                       ),
                       PanelCaption(account.email),

@@ -50,29 +50,30 @@ class _ReviewsPageState extends State<ReviewsPage> {
       ],
     );
     if (!confirmed || !mounted) return;
-    _decide(review, 'Menyembunyikan', hidden: true);
+    await _decide(review, reason);
   }
 
-  void _decide(PanelReview review, String verb, {required bool hidden}) {
-    context.admin.act('$verb ulasan ${review.author}', 'Ulasan', () {
-      review
-        ..hidden = hidden
-        ..report = null;
-    });
-    context.toast('Keputusan ulasan disimpan');
+  /// Menyembunyikan karena [hideReason], atau menampilkannya kalau kosong.
+  Future<void> _decide(PanelReview review, [String? hideReason]) async {
+    final admin = context.admin;
+    final saved = await context.attempt(
+      () => admin.act(
+        'POST',
+        '/ulasan/${review.code}/tampil',
+        const {'ulasan', 'studios'},
+        {'tampil': hideReason == null, 'alasan': ?hideReason},
+      ),
+    );
+    if (saved && mounted) context.toast('Keputusan ulasan disimpan');
   }
 
   @override
   Widget build(BuildContext context) {
     final admin = context.admin;
-    final reviews = admin.reviews;
+    final reported = admin.reviews(reported: true);
     final shown = [
-      for (final r in reviews)
-        if (switch (_tab) {
-              _Tab.reported => r.report != null,
-              _Tab.all => true,
-              _Tab.hidden => r.hidden,
-            } &&
+      for (final r in _tab == _Tab.reported ? reported : admin.reviews())
+        if ((_tab != _Tab.hidden || r.hidden) &&
             (_studio == allStudios || r.studio == _studio))
           r,
     ];
@@ -86,7 +87,7 @@ class _ReviewsPageState extends State<ReviewsPage> {
           start: [
             FilterTabs(
               {
-                _Tab.reported: 'Dilaporkan (${admin.reportedReviews})',
+                _Tab.reported: 'Dilaporkan (${reported.length})',
                 _Tab.all: 'Semua',
                 _Tab.hidden: 'Disembunyikan',
               },
@@ -119,10 +120,10 @@ class _ReviewsPageState extends State<ReviewsPage> {
                     '${review.date.dateLabel}',
                 status: review.hidden
                     ? const StatusDot('Disembunyikan', StatusKind.neutral)
-                    : review.report == null
+                    : !review.reported
                     ? const StatusDot('Tampil', StatusKind.success)
                     : StatusDot(
-                        review.report!,
+                        review.reportLabel,
                         review.fromOwner
                             ? StatusKind.waiting
                             : StatusKind.failed,
@@ -134,18 +135,13 @@ class _ReviewsPageState extends State<ReviewsPage> {
                   if (review.hidden)
                     PanelButton.outline(
                       'Tampilkan Lagi',
-                      onPressed: edit(
-                        () => _decide(review, 'Menampilkan', hidden: false),
-                      ),
+                      onPressed: edit(() => _decide(review)),
                     )
                   else ...[
-                    if (review.report != null)
+                    if (review.reported)
                       PanelButton.outline(
                         'Tetap Tampilkan',
-                        onPressed: edit(
-                          () =>
-                              _decide(review, 'Mempertahankan', hidden: false),
-                        ),
+                        onPressed: edit(() => _decide(review)),
                       ),
                     PanelButton(
                       'Sembunyikan',

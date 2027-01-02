@@ -7,6 +7,7 @@ import '../models/order.dart';
 import '../models/studio.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/device.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_card.dart';
 import '../widgets/app_icon.dart';
@@ -336,15 +337,7 @@ Future<void> showContactSheet(BuildContext context, Order order) async {
   final (:whatsapp, :phone) = contact!;
   final options = [
     if (whatsapp.isNotEmpty)
-      (
-        'chat',
-        'WhatsApp',
-        whatsapp,
-        Uri.https(
-          'wa.me',
-          '/${whatsapp.replaceAll(RegExp(r'\D'), '').replaceFirst(RegExp('^0'), '62')}',
-        ),
-      ),
+      ('chat', 'WhatsApp', whatsapp, whatsappUri(whatsapp)),
     if (phone.isNotEmpty)
       ('phone', 'Telepon', phone, Uri(scheme: 'tel', path: phone)),
   ];

@@ -1,15 +1,16 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/dates.dart';
 import '../../models/order.dart';
 import '../../models/studio.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/overlays.dart';
 import '../admin_shell.dart';
 import '../admin_state.dart';
 import '../csv.dart';
 import '../data/panel_bookings.dart';
 import '../pages/bookings_page.dart';
+import '../../widgets/device.dart';
 import '../widgets/booking_parts.dart';
 import '../widgets/panel_parts.dart';
 import 'studio_actions.dart';
@@ -32,7 +33,7 @@ class _StudioBookingsPageState extends State<StudioBookingsPage> {
   _Tab _tab = _Tab.all;
   late String _query = widget.query;
   String _room = _allRooms;
-  String? _month;
+  DateTime? _month;
   int _resets = 0;
 
   bool _inTab(PanelBooking b, DateTime now) => switch (_tab) {
@@ -56,8 +57,11 @@ class _StudioBookingsPageState extends State<StudioBookingsPage> {
   Widget build(BuildContext context) {
     final admin = context.admin;
     final now = admin.now();
-    final all = admin.studioBookings;
-    if (all.isEmpty) {
+    final today = admin.day(now)?.sessions.length ?? 0;
+    final months = bookingMonths(now);
+    final month = _month ?? months[1];
+    final all = admin.bookingsIn(month);
+    if (all.isEmpty && _month == null && admin.bookings.isEmpty) {
       return PanelScaffold(
         title: 'Booking',
         area: PanelArea.booking,
@@ -80,11 +84,9 @@ class _StudioBookingsPageState extends State<StudioBookingsPage> {
         ],
       );
     }
-    final month = _month ?? now.monthLongLabel;
     final shown = [
       for (final b in all)
         if (_inTab(b, now) &&
-            b.start.monthLongLabel == month &&
             (_room == _allRooms || b.room == _room) &&
             b.matches(_query))
           b,
@@ -98,7 +100,7 @@ class _StudioBookingsPageState extends State<StudioBookingsPage> {
             FilterTabs(
               {
                 _Tab.all: 'Semua',
-                _Tab.today: 'Hari ini (${admin.studioSessions(now).length})',
+                _Tab.today: 'Hari ini ($today)',
                 _Tab.upcoming: 'Mendatang',
                 _Tab.done: 'Selesai',
                 _Tab.noShow: 'Tidak Datang',
@@ -110,7 +112,7 @@ class _StudioBookingsPageState extends State<StudioBookingsPage> {
           ],
           end: [
             CsvButton(
-              'booking-${admin.studio.slug}',
+              'booking-${admin.studio.id}',
               rows: () => [
                 ['Kode', 'Penyewa', 'Ruangan', 'Jadwal', 'Sewa', 'Status'],
                 for (final b in shown)
@@ -119,8 +121,8 @@ class _StudioBookingsPageState extends State<StudioBookingsPage> {
                     b.customer,
                     b.shortRoom,
                     b.scheduleLabel,
-                    b.pricing.rent,
-                    b.statusLabel,
+                    b.rent,
+                    b.status.label,
                   ],
               ],
             ),
@@ -140,9 +142,13 @@ class _StudioBookingsPageState extends State<StudioBookingsPage> {
               onSelected: (value) => setState(() => _room = value),
             ),
             PanelDropdown(
-              {now.monthLongLabel, ...bookingMonths(all)}.toList(),
-              selected: month,
-              onSelected: (value) => setState(() => _month = value),
+              [for (final month in months) month.monthLongLabel],
+              selected: month.monthLongLabel,
+              onSelected: (value) => setState(
+                () => _month = months.firstWhere(
+                  (month) => month.monthLongLabel == value,
+                ),
+              ),
             ),
           ],
         ),
@@ -192,17 +198,8 @@ class StudioBookingPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final admin = context.admin;
-    // Kode milik studio lain dianggap tidak ada.
-    final b = admin.studioBookings.where((b) => b.code == code).firstOrNull;
+    final b = admin.booking(code);
     if (b == null) return const BookingMissing();
-    final visits = admin.studioBookings
-        .where(
-          (other) => other.email == b.email && other.start.isBefore(b.start),
-        )
-        .length;
-    final commission = b.pricing.rent * admin.commissionPercent ~/ 100;
-    // Pencairan jalan tiap Senin setelah sesinya.
-    final paidOut = b.start.dateOnly.addDays(8 - b.start.weekday);
     return PanelScaffold(
       title: code,
       back: true,
@@ -219,23 +216,22 @@ class StudioBookingPage extends StatelessWidget {
                 Row(
                   spacing: AppSpace.md,
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: TwoLines(
-                        '0812-xxxx-xxxx',
+                        b.phone.isEmpty ? 'Belum mengisi nomor' : b.phone,
                         'WhatsApp penyewa, cuma buat urusan sesi ini',
                       ),
                     ),
                     PanelButton.outline(
                       'Hubungi',
-                      onPressed: () => context.toast('Membuka WhatsApp'),
+                      onPressed: b.phone.isEmpty
+                          ? null
+                          : () => launchUrl(
+                              whatsappUri(b.phone),
+                              mode: LaunchMode.externalApplication,
+                            ),
                     ),
                   ],
-                ),
-                InfoRow(
-                  'Riwayat di studio ini',
-                  visits == 0
-                      ? 'Booking pertama'
-                      : '$visits booking sebelumnya',
                 ),
               ],
             ),
@@ -245,7 +241,7 @@ class StudioBookingPage extends StatelessWidget {
               children: [
                 InfoRow('Ruangan', b.roomLabel),
                 InfoRow('Tanggal', b.start.longLabel),
-                InfoRow('Jam', '${b.timeRange} ($sessionHours jam)'),
+                InfoRow('Jam', '${b.timeRange} (${b.hours} jam)'),
                 InfoRow('Batas telat', b.lateLimit.timeLabel),
               ],
             ),
@@ -256,7 +252,7 @@ class StudioBookingPage extends StatelessWidget {
                 PanelText(b.note.isEmpty ? 'Nggak ada catatan.' : b.note),
               ],
             ),
-            PanelCard(title: 'Riwayat', children: [Timeline(_history(b))]),
+            PanelCard(title: 'Riwayat', children: [BookingHistory(b)]),
           ],
           side: [
             PanelCard(
@@ -271,21 +267,12 @@ class StudioBookingPage extends StatelessWidget {
                       ),
                     ]
                   : [
-                      InfoRow(
-                        'Sewa ($sessionHours jam)',
-                        rupiah(b.pricing.rent),
-                      ),
-                      InfoRow(
-                        'Komisi Senada (${admin.commissionPercent}%)',
-                        '−${rupiah(commission)}',
-                      ),
+                      InfoRow('Sewa (${b.hours} jam)', rupiah(b.rent)),
+                      InfoRow('Komisi Senada', '−${rupiah(b.commission)}'),
                       const Divider(),
-                      InfoRow(
-                        'Kamu terima',
-                        rupiah(b.pricing.rent - commission),
-                        strong: true,
-                      ),
-                      InfoRow('Dicairkan', paidOut.shortLabel),
+                      InfoRow('Kamu terima', rupiah(b.received), strong: true),
+                      if (b.payoutDate case final date?)
+                        InfoRow('Dicairkan paling cepat', date.shortLabel),
                     ],
             ),
             PanelCard(
@@ -299,39 +286,10 @@ class StudioBookingPage extends StatelessWidget {
     );
   }
 
-  List<TimelineStep> _history(PanelBooking b) {
-    TimelineStep step(String title, String text, {bool done = true}) =>
-        (title: title, text: text, done: done);
-    return [
-      step('Booking dibayar', '${b.paidAt!.dateLabel}, ${b.paidAt!.timeLabel}'),
-      if (b.status == OrderStatus.cancelled)
-        step('Dibatalkan', 'Slot dilepas dan bisa dipesan lagi')
-      else if (b.status == OrderStatus.noShow)
-        step(
-          'Ditandai tidak datang',
-          '${b.start.dayMonth}, lewat jam ${b.lateLimit.timeLabel}',
-        )
-      else ...[
-        step(
-          'Check-in',
-          b.checkedInAt == null
-              ? 'Menunggu penyewa datang'
-              : '${b.checkedInAt!.dayMonth}, jam ${b.checkedInAt!.timeLabel}',
-          done: b.checkedInAt != null,
-        ),
-        step(
-          'Sesi selesai',
-          '${b.start.dayMonth}, jam ${b.end.timeLabel}',
-          done: b.status == OrderStatus.done,
-        ),
-      ],
-    ];
-  }
-
   List<Widget> _actions(BuildContext context, PanelBooking b) {
     final late = context.admin.now().isAfter(b.lateLimit);
     return switch (b.status) {
-      OrderStatus.active when b.isPlaying => [
+      OrderStatus.playing => [
         PanelButton.outline(
           'Selesaikan Sesi',
           onPressed: context.ifCanEdit(
@@ -374,6 +332,8 @@ class StudioBookingPage extends StatelessWidget {
         ),
       ],
       OrderStatus.noShow => [
+        if (b.reportedArrival)
+          const PanelNote('Penyewa melapor kalau sebenarnya datang.'),
         PanelButton.outline(
           'Batalkan Tanda',
           onPressed: context.ifCanEdit(

@@ -1,7 +1,10 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/dates.dart';
 import '../../models/order.dart';
+import '../../models/studio.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_icon.dart';
 import '../admin_shell.dart';
@@ -113,7 +116,7 @@ class _SchedulePageState extends State<SchedulePage> {
           )
         else ...[
           const _Legend(),
-          _DayCalendar(date),
+          _DayCalendar(admin.day(date), date),
         ],
       ],
     );
@@ -162,13 +165,26 @@ class _Legend extends StatelessWidget {
 }
 
 class _DayCalendar extends StatelessWidget {
-  const _DayCalendar(this.date);
+  const _DayCalendar(this.day, this.date);
 
+  final StudioDay? day;
   final DateTime date;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final studio = context.admin.studio;
+    final sessions = day?.sessions ?? const <PanelBooking>[];
+    final blocks = day?.blocks ?? const <RoomBlock>[];
+    var (open, close) = studio.hoursOn(date);
+    // Sesi dari sebelum jam bukanya diubah tetap kelihatan.
+    for (final (from, to) in [
+      for (final s in sessions) (s.start.hour, s.start.hour + s.hours),
+      for (final b in blocks) (b.from, b.to),
+    ]) {
+      open = min(open, from);
+      close = max(close, to);
+    }
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
@@ -183,18 +199,27 @@ class _DayCalendar extends StatelessWidget {
             child: Column(
               children: [
                 const SizedBox(height: _headHeight),
-                for (var hour = openHour; hour < closeHour; hour++)
+                for (var hour = open; hour < close; hour++)
                   Container(
                     height: _hourHeight,
                     alignment: Alignment.topCenter,
                     padding: const EdgeInsets.only(top: AppSpace.sm),
-                    child: PanelCaption('$hour:00'),
+                    child: PanelCaption(hourLabel(hour)),
                   ),
               ],
             ),
           ),
-          for (final room in context.admin.studio.rooms)
-            Expanded(child: _RoomDay(room, date)),
+          for (final room in studio.rooms)
+            Expanded(
+              child: _RoomDay(
+                room,
+                date,
+                open: open,
+                close: close,
+                sessions: sessions.where((s) => s.roomId == room.id),
+                blocks: blocks.where((b) => b.roomId == room.id),
+              ),
+            ),
         ],
       ),
     );
@@ -202,24 +227,26 @@ class _DayCalendar extends StatelessWidget {
 }
 
 class _RoomDay extends StatelessWidget {
-  const _RoomDay(this.room, this.date);
+  const _RoomDay(
+    this.room,
+    this.date, {
+    required this.open,
+    required this.close,
+    required this.sessions,
+    required this.blocks,
+  });
 
   final PanelRoom room;
   final DateTime date;
+  final int open;
+  final int close;
+  final Iterable<PanelBooking> sessions;
+  final Iterable<RoomBlock> blocks;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final admin = context.admin;
-    final bookings = admin
-        .studioSessions(date)
-        .where((b) => b.room == room.name);
-    final blocks = admin.blocks.where(
-      (b) =>
-          b.studio == admin.studio.slug &&
-          b.room == room.name &&
-          b.from.dateOnly == date.dateOnly,
-    );
     final canOpen = admin.access(PanelArea.booking) != PanelAccess.none;
 
     Widget slot(
@@ -232,7 +259,7 @@ class _RoomDay extends StatelessWidget {
       bool outlined = false,
       VoidCallback? onTap,
     }) {
-      final hours = from.hour + from.minute / 60 - openHour;
+      final hours = from.difference(date.dateOnly).inMinutes / 60 - open;
       return Positioned(
         top: hours * _hourHeight + AppSpace.xs,
         left: AppSpace.xs,
@@ -301,25 +328,25 @@ class _RoomDay extends StatelessWidget {
             ),
           ),
           SizedBox(
-            height: (closeHour - openHour) * _hourHeight,
+            height: (close - open) * _hourHeight,
             child: Stack(
               children: [
-                for (var hour = openHour; hour < closeHour; hour++)
+                for (var hour = open; hour < close; hour++)
                   if (date.add(Duration(hours: hour + 1)).isAfter(admin.now()))
                     Positioned(
-                      top: (hour - openHour) * _hourHeight,
+                      top: (hour - open) * _hourHeight,
                       left: 0,
                       right: 0,
                       height: _hourHeight,
                       child: Semantics(
                         button: true,
-                        label: 'Blokir ${room.name} jam $hour:00',
+                        label: 'Blokir ${room.name} jam ${hourLabel(hour)}',
                         child: InkWell(
                           onTap: context.ifCanEdit(
                             PanelArea.schedule,
                             () => blockHours(
                               context,
-                              room: room.name,
+                              room: room,
                               start: date.add(Duration(hours: hour)),
                             ),
                           ),
@@ -328,19 +355,21 @@ class _RoomDay extends StatelessWidget {
                     ),
                 for (final block in blocks)
                   slot(
-                    block.from,
-                    block.to,
+                    date.dateOnly.add(Duration(hours: block.from)),
+                    date.dateOnly.add(Duration(hours: block.to)),
                     title: 'Ditutup',
-                    text: '${block.hours} · ${block.reason}',
+                    text:
+                        '${hoursText((block.from, block.to))} · '
+                        '${block.reason}',
                     color: colors.background,
                     textColor: colors.textSecondary,
                     outlined: true,
                     onTap: context.ifCanEdit(
                       PanelArea.schedule,
-                      () => reopenHours(context, block),
+                      () => reopenHours(context, block, date),
                     ),
                   ),
-                for (final b in bookings)
+                for (final b in sessions)
                   slot(
                     b.start,
                     b.end,
@@ -365,14 +394,12 @@ class _RoomDay extends StatelessWidget {
   }
 }
 
-/// Jumlah sesi per room dari Senin sampai Minggu.
+/// Jam terisi per room dari Senin sampai Minggu.
 class _WeekTable extends StatelessWidget {
   const _WeekTable(this.monday, {required this.onDay});
 
   final DateTime monday;
   final ValueChanged<DateTime> onDay;
-
-  static const _slots = (closeHour - openHour) ~/ sessionHours;
 
   @override
   Widget build(BuildContext context) {
@@ -380,7 +407,8 @@ class _WeekTable extends StatelessWidget {
     final rooms = admin.studio.rooms;
     final days = {
       for (var i = 0; i < 7; i++)
-        monday.addDays(i): admin.studioSessions(monday.addDays(i)),
+        monday.addDays(i):
+            admin.day(monday.addDays(i))?.sessions ?? const <PanelBooking>[],
     };
     if (days.values.every((sessions) => sessions.isEmpty)) {
       return const EmptyPanel(
@@ -403,7 +431,14 @@ class _WeekTable extends StatelessWidget {
               strong: true,
             ),
             for (final room in rooms)
-              _Filled(sessions.where((b) => b.room == room.name).length),
+              _Filled(
+                sessions
+                    .where((b) => b.roomId == room.id)
+                    .fold(0, (sum, b) => sum + b.hours),
+                switch (admin.studio.hoursOn(day)) {
+                  (final open, final close) => close - open,
+                },
+              ),
             '${sessions.length}',
           ], onTap: () => onDay(day)),
       ],
@@ -411,34 +446,27 @@ class _WeekTable extends StatelessWidget {
   }
 }
 
+/// Jam yang terisi dari jam bukanya.
 class _Filled extends StatelessWidget {
-  const _Filled(this.count);
+  const _Filled(this.hours, this.all);
 
-  final int count;
+  final int hours;
+  final int all;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Row(
-      spacing: AppSpace.sm,
-      children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: AppSpace.xs,
-          children: [
-            for (var i = 0; i < _WeekTable._slots; i++)
-              Container(
-                width: 20,
-                height: AppSpace.sm,
-                decoration: ShapeDecoration(
-                  color: i < count ? colors.accent : colors.border,
-                  shape: const StadiumBorder(),
-                ),
-              ),
-          ],
+  Widget build(BuildContext context) => Row(
+    spacing: AppSpace.sm,
+    children: [
+      Expanded(
+        child: LinearProgressIndicator(
+          value: hours / all,
+          minHeight: AppSpace.sm,
+          borderRadius: BorderRadius.circular(AppSpace.xs),
+          backgroundColor: context.colors.border,
+          color: context.colors.accent,
         ),
-        PanelCaption('$count/${_WeekTable._slots}'),
-      ],
-    );
-  }
+      ),
+      PanelCaption('$hours/$all jam'),
+    ],
+  );
 }

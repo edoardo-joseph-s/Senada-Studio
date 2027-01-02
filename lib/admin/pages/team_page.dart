@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_theme.dart';
 import '../../widgets/app_icon.dart';
-import '../../widgets/overlays.dart';
 import '../admin_shell.dart';
 import '../admin_state.dart';
 import '../widgets/members.dart';
@@ -21,36 +20,27 @@ class TeamPage extends StatelessWidget {
     'Studio dan ulasan': PanelArea.studios,
     'Pengguna dan bantuan': PanelArea.users,
     'Area dan kategori': PanelArea.places,
-    'Banner, notifikasi, konten': PanelArea.content,
+    'Banner dan konten': PanelArea.content,
     'Aturan, tim, dan log': PanelArea.rules,
   };
 
   @override
   Widget build(BuildContext context) {
     final admin = context.admin;
-    final members = admin.members.where((m) => m.account.role.team).toList();
-    final invited = members.where((m) => m.invited).length;
+    final members = admin.members;
     return PanelScaffold(
       title: 'Tim & Akses',
       area: PanelArea.rules,
       children: [
         ToolRow(
-          start: [
-            PanelText(
-              '${members.length - invited} anggota aktif'
-              '${invited == 0 ? '' : ', $invited undangan menunggu'}',
-              muted: true,
-            ),
-          ],
+          start: [PanelText('${members.length} anggota', muted: true)],
           end: [
             PanelButton(
               'Undang Anggota',
               onPressed: () => inviteMember(
                 context,
                 title: 'Undang anggota',
-                text:
-                    'Undangan berlaku 3 hari. Verifikasi 2 langkah wajib '
-                    'diaktifkan saat pertama masuk.',
+                text: 'Tautan buat bikin kata sandi dikirim ke emailnya.',
                 emailLabel: 'Email kerja',
                 hint: 'nama@senada.example',
                 roles: const {
@@ -66,25 +56,13 @@ class TeamPage extends StatelessWidget {
         PanelTable(
           columns: const [
             PanelColumn('Anggota'),
-            PanelColumn('Peran', width: 150),
-            PanelColumn('Verifikasi 2 langkah', width: 150),
-            PanelColumn('Terakhir masuk', width: 150),
-            PanelColumn('Status', width: 120),
+            PanelColumn('Peran', width: 200),
           ],
           rows: [
             for (final m in members)
               PanelRow([
-                TwoLines(m.account.name, m.account.email),
-                m.account.role.label,
-                m.invited
-                    ? '—'
-                    : m.twoStep
-                    ? 'Aktif'
-                    : 'Belum aktif',
-                m.invited ? '—' : m.lastSignIn,
-                m.invited
-                    ? const StatusDot('Diundang', StatusKind.waiting)
-                    : const StatusDot('Aktif', StatusKind.success),
+                PanelText(m.email, strong: true),
+                m.role.label,
               ], onTap: () => manageMember(context, m, roles: _teamRoles)),
           ],
         ),
@@ -162,36 +140,11 @@ class AccountPage extends StatelessWidget {
                   ],
                 ),
                 InfoRow('Peran', account.role.label),
-                const PanelCaption(
-                  'Nama dan peran cuma bisa diubah admin utama.',
-                ),
-              ],
-            ),
-            const SecurityCard(passwordChanged: 'Terakhir diganti 12 Nov 2026'),
-          ],
-          side: [
-            PanelCard(
-              title: 'Perangkat yang masuk',
-              spacing: AppSpace.md,
-              children: [
-                const TwoLines('Laptop ini', 'Jakarta · Aktif sekarang'),
-                if (admin.tabletSignedIn) ...[
-                  const Divider(),
-                  SettingRow(
-                    'Tablet',
-                    'Jakarta · 26 Des 2026, 17:40',
-                    PanelButton.outline(
-                      'Keluarkan',
-                      onPressed: () {
-                        admin.change(() => admin.tabletSignedIn = false);
-                        context.toast('Perangkat dikeluarkan');
-                      },
-                    ),
-                  ),
-                ],
+                const PanelCaption('Peran cuma bisa diganti admin utama lain.'),
               ],
             ),
           ],
+          side: const [SecurityCard()],
         ),
       ],
     );

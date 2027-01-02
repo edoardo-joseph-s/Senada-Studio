@@ -54,7 +54,12 @@ class FakeLogin implements Login {
   @override
   Future<void> sendPasswordReset(String email) async => sentTo.add(email);
   @override
-  Future<void> confirmPassword(String password) => signIn(email!, password);
+  Future<void> confirmPassword(String password) async {
+    if (password == 'salah') {
+      throw const ApiError('Email atau kata sandi salah.');
+    }
+  }
+
   @override
   Future<void> signOut() async {
     email = null;

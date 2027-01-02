@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:latlong2/latlong.dart';
@@ -159,10 +158,6 @@ class AppState extends LiveData {
     await api.send('DELETE', '/akun');
     await login.signOut();
   }
-
-  /// Mengunggah foto dan mengembalikan alamatnya.
-  Future<String> uploadPhoto(Uint8List bytes) async =>
-      (await api.send('POST', '/foto', bytes))['url'];
 
   // ---- Studio ----
 

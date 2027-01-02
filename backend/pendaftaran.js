@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import express from 'express';
 import { buatAkun, masuk } from './akun.js';
+import { bacaAturan } from './booking.js';
 import { Gagal, cekRekening, idDokumen, pilihan, teks } from './aturan.js';
 import { getDb } from './firebase.js';
 import { email, kabari } from './kabar.js';
@@ -19,6 +20,9 @@ const urut = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a
 export const daftarPendaftaran = async () => urut(await koleksi().get());
 
 pendaftaran.get('/', masuk, async (req, res) => res.json(urut(await koleksi().where('uid', '==', req.user.uid).get())));
+
+// Mitra perlu tahu komisinya sebelum mendaftar. Di endpoint umum komisinya tidak ikut dikirim.
+pendaftaran.get('/aturan', masuk, async (_req, res) => res.json(await bacaAturan()));
 
 pendaftaran.post('/', masuk, async (req, res) => {
   const { uid, email: surel, nama } = req.user;
@@ -42,6 +46,7 @@ async function bersihkan(isi) {
   const terisi = Object.fromEntries(Object.entries(isi).filter(([, v]) => v !== '' && v !== null));
   const { nama, tentang, alamat, whatsapp, kategori, fasilitas, jamBuka, foto } = terisi;
   const u = { ...AWAL, ...cekProfil({ nama, tentang, alamat, whatsapp, kategori, fasilitas, jamBuka, foto }, pil) };
+  if (terisi.pengelola) u.pengelola = teks(terisi.pengelola, 'Nama pengelola', 100);
   if (terisi.area) u.area = teks(terisi.area, 'Area', 50);
   if (terisi.kota) u.kota = pilihan(terisi.kota, 'Kota', pil.area);
   if (terisi.rooms) {
@@ -58,19 +63,26 @@ async function bersihkan(isi) {
 }
 
 const kurang = (p) => [
-  ['nama studio', p.nama], ['tentang studio', p.tentang], ['alamat', p.alamat], ['area', p.area], ['kota', p.kota], ['WhatsApp', p.whatsapp], ['jam buka', p.jamBuka],
+  ['nama studio', p.nama], ['nama pengelola', p.pengelola], ['tentang studio', p.tentang], ['alamat', p.alamat], ['area', p.area], ['kota', p.kota], ['WhatsApp', p.whatsapp], ['jam buka', p.jamBuka],
   ['kategori', p.kategori.length], ['minimal 1 room', p.rooms.length], [`minimal ${MIN_FOTO} foto`, p.foto.length >= MIN_FOTO], ['foto KTP', p.fotoKtp], ['rekening', p.rekening],
 ].filter(([, ada]) => !ada).map(([apa]) => apa);
 
 pendaftaran.put('/:id', masuk, async (req, res) => {
   const { ajukan, ...isi } = req.body ?? {};
   const u = await bersihkan(isi);
-  if (ajukan === true && kurang(u).length) throw new Gagal(400, `Masih kurang: ${kurang(u).join(', ')}.`);
   const id = idDokumen(req.params.id, 'Pendaftaran');
   await getDb().runTransaction(async (t) => {
     const p = (await t.get(ref(id))).data();
     if (p?.uid !== req.user.uid) throw new Gagal(404, 'Pendaftaran nggak ketemu.');
     if (!BISA_DIISI.includes(p.status)) throw new Gagal(409, 'Pendaftaran ini lagi diperiksa, jadi belum bisa diubah.');
+    const belum = ajukan === true ? kurang({ ...p, ...u }) : [];
+    if (belum.length) throw new Gagal(400, `Masih kurang: ${belum.join(', ')}.`);
+    if (u.fotoKtp) {
+      const ktp = getDb().doc(u.fotoKtp.replace('/api/', ''));
+      // Bukan fotonya sendiri berarti bisa menyembunyikan foto orang lain.
+      if ((await t.get(ktp)).data()?.uid !== p.uid) throw new Gagal(400, 'Unggah foto KTP-nya dulu.');
+      t.update(ktp, { rahasia: true });
+    }
     t.update(ref(id), { ...u, ...(ajukan === true && { status: 'ditinjau', diajukanPada: Date.now(), perbaikan: [], pesan: '', dicek: [] }) });
     if (ajukan === true) kabari(t, 'tim/senada', `Pengajuan studio: ${u.nama}`, `${u.area}, ${u.kota}`);
   });

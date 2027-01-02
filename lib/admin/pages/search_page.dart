@@ -43,13 +43,7 @@ class SearchPage extends StatelessWidget {
                     spacing: AppSpace.md,
                     children: [
                       InitialsAvatar(initialsOf(user.name)),
-                      Expanded(
-                        child: TwoLines(
-                          user.name,
-                          '${user.email} · '
-                          '${context.admin.bookingsOf(user).length} booking',
-                        ),
-                      ),
+                      Expanded(child: TwoLines(user.name, user.email)),
                       AppIcon(
                         'chevron_right',
                         color: context.colors.textSecondary,

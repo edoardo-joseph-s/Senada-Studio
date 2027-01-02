@@ -12,7 +12,7 @@ import 'panel_table.dart';
 
 StatusKind bookingKind(PanelBooking booking) => switch (booking.status) {
   OrderStatus.unpaid || OrderStatus.checking => StatusKind.waiting,
-  OrderStatus.active => StatusKind.active,
+  OrderStatus.active || OrderStatus.playing => StatusKind.active,
   OrderStatus.done => StatusKind.success,
   OrderStatus.cancelled => StatusKind.failed,
   OrderStatus.noShow || OrderStatus.expired => StatusKind.neutral,
@@ -20,14 +20,10 @@ StatusKind bookingKind(PanelBooking booking) => switch (booking.status) {
 
 /// Status sesi seperti yang dilihat petugas studio.
 extension SessionStatus on PanelBooking {
-  String get sessionLabel => isPlaying
-      ? 'Sedang main'
-      : status == OrderStatus.active
-      ? 'Belum datang'
-      : status.label;
-  StatusKind get sessionKind => !isPlaying && status == OrderStatus.active
-      ? StatusKind.waiting
-      : bookingKind(this);
+  String get sessionLabel =>
+      status == OrderStatus.active ? 'Belum datang' : status.label;
+  StatusKind get sessionKind =>
+      status == OrderStatus.active ? StatusKind.waiting : bookingKind(this);
 }
 
 class BookingStatus extends StatelessWidget {
@@ -37,7 +33,7 @@ class BookingStatus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      StatusDot(booking.statusLabel, bookingKind(booking));
+      StatusDot(booking.status.label, bookingKind(booking));
 }
 
 enum BookingColumn {
@@ -59,11 +55,11 @@ enum BookingColumn {
   Object cell(PanelBooking booking) => switch (this) {
     code => PanelText(booking.code, strong: true),
     customer => booking.customer,
-    studio => TwoLines(booking.studio.panelName, booking.roomLabel),
+    studio => TwoLines(booking.studio, booking.roomLabel),
     room => booking.shortRoom,
     schedule => TwoLines(booking.start.weekdayDayMonth, booking.timeRange),
-    total => rupiah(booking.pricing.total),
-    rent => rupiah(booking.pricing.rent),
+    total => rupiah(booking.total),
+    rent => rupiah(booking.rent),
     status => BookingStatus(booking),
   };
 }
@@ -109,6 +105,26 @@ class BookingTable extends StatelessWidget {
 }
 
 typedef TimelineStep = ({String title, String text, bool done});
+
+/// Semua yang terjadi pada satu booking, dicatat server.
+class BookingHistory extends StatelessWidget {
+  const BookingHistory(this.booking, {super.key});
+
+  final PanelBooking booking;
+
+  @override
+  Widget build(BuildContext context) => Timeline([
+    for (final step in booking.history)
+      (
+        title: step.title,
+        text: [
+          '${step.time.dateLabel}, ${step.time.timeLabel}',
+          ?step.by,
+        ].join(' · '),
+        done: true,
+      ),
+  ]);
+}
 
 /// Urutan kejadian dengan tanda centang untuk yang sudah lewat.
 class Timeline extends StatelessWidget {
@@ -181,7 +197,8 @@ class BarChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final highest = bars.map((bar) => bar.$3).reduce((a, b) => a > b ? a : b);
+    // Minimal 1 supaya minggu yang masih kosong tetap bisa digambar.
+    final highest = bars.fold<num>(1, (a, bar) => a > bar.$3 ? a : bar.$3);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       spacing: AppSpace.lg,

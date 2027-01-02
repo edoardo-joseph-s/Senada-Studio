@@ -8,15 +8,17 @@ import '../../widgets/app_icon.dart';
 import '../../widgets/overlays.dart';
 import '../admin_shell.dart';
 import '../admin_state.dart';
+import '../data/panel_content.dart';
 import '../data/panel_partners.dart';
 import '../pages/auth_page.dart' show AuthTitle;
 import '../pages/banners_page.dart' show requiredError;
 import '../pages/studios_page.dart' show PhotoRow;
 import '../widgets/booking_parts.dart';
+import '../widgets/members.dart';
 import '../widgets/panel_dialog.dart';
 import '../widgets/panel_parts.dart';
 import 'income_page.dart' show AccountFields;
-import 'rooms_page.dart' show ChipField, PhotoPicker;
+import 'rooms_page.dart' show ChipField, PhotoPicker, minPrice, uploadPhoto;
 
 /// Kerangka halaman pendaftaran: satu kolom tanpa menu samping.
 class PartnerShell extends StatelessWidget {
@@ -127,57 +129,73 @@ class PartnerPage extends StatefulWidget {
 }
 
 class _PartnerPageState extends State<PartnerPage> {
+  static const _pickCity = 'Pilih kota';
+
   /// Langkah isian yang dibuka, `null` untuk halaman status.
   int? _step;
   bool _tried = false;
   bool _agreed = false;
+
+  /// Isian yang sedang diubah. Diganti kalau statusnya berubah di server.
+  StudioApplication? _draft;
+
+  StudioApplication? _current(StudioApplication? saved) {
+    if (saved?.id != _draft?.id || saved?.status != _draft?.status) {
+      _draft = saved;
+    }
+    return _draft;
+  }
+
+  Future<bool> _save(StudioApplication a, {bool submit = false}) {
+    final admin = context.admin;
+    return context.attempt(() => admin.saveRegistration(a, submit: submit));
+  }
 
   void _open(int? step, {bool tried = false}) => setState(() {
     _step = step;
     _tried = tried;
   });
 
-  void _next(StudioApplication a, int step) {
-    if (a.status != ApplicationStatus.review && !_complete(a, step)) {
-      return setState(() => _tried = true);
+  Future<void> _next(StudioApplication a, int step) async {
+    if (a.editable) {
+      if (!_complete(a, step)) return setState(() => _tried = true);
+      if (!await _save(a) || !mounted) return;
     }
     _open(step + 1);
   }
 
-  void _submit(StudioApplication a) {
+  Future<void> _submit(StudioApplication a) async {
     for (var step = 0; step < 3; step++) {
       if (!_complete(a, step)) return _open(step, tried: true);
     }
-    context.admin.submitRegistration(a);
+    if (!await _save(a, submit: true) || !mounted) return;
     _open(null);
     context.toast('Pengajuan terkirim');
   }
 
   bool _complete(StudioApplication a, int step) => switch (step) {
     0 =>
-      _nameProblem(a) == null &&
-          a.hoursRange != null &&
+      a.hoursRange != null &&
           a.categories.isNotEmpty &&
           [
             a.name,
             a.about,
             a.address,
+            a.area,
+            a.city,
             a.whatsapp,
-          ].every((text) => text.trim().isNotEmpty),
+          ].every((text) => text.trim().isNotEmpty) &&
+          (a.location.trim().isEmpty || a.point != null),
     1 => a.rooms.isNotEmpty && a.photos.length >= StudioApplication.minPhotos,
-    _ => a.idPhoto && a.bank.valid,
+    _ => a.manager.trim().isNotEmpty && a.idPhoto != null && a.bank.valid,
   };
-
-  String? _nameProblem(StudioApplication a) =>
-      context.admin.isStudioNameTaken(a.name, a)
-      ? 'Nama ini sudah dipakai studio lain.'
-      : requiredError(_tried, a.name);
 
   @override
   Widget build(BuildContext context) {
     final admin = context.admin;
-    final a = admin.registration;
+    final a = _current(admin.registration);
     final hasPanel = admin.ownStudios.isNotEmpty;
+    final waiting = admin.isLoading || admin.failure != null;
     final step = _step ?? (a?.status == ApplicationStatus.draft ? 0 : null);
     return PartnerShell(
       key: ValueKey(step),
@@ -192,7 +210,7 @@ class _PartnerPageState extends State<PartnerPage> {
             style: AppText.table.copyWith(color: context.colors.textSecondary),
           ),
         ),
-        if (hasPanel && a?.status != ApplicationStatus.approved)
+        if (hasPanel)
           PanelButton(
             'Ke Panel',
             style: AppButtonStyle.text,
@@ -204,7 +222,9 @@ class _PartnerPageState extends State<PartnerPage> {
           onPressed: () => confirmSignOut(context),
         ),
       ],
-      children: a == null
+      children: waiting
+          ? [LoadState(admin.failure, onRetry: admin.touch)]
+          : a == null
           ? [
               partnerWelcome,
               const PreparationCard(),
@@ -212,7 +232,7 @@ class _PartnerPageState extends State<PartnerPage> {
                 alignment: Alignment.centerRight,
                 child: PanelButton(
                   'Mulai Isi Data',
-                  onPressed: admin.startRegistration,
+                  onPressed: () => context.attempt(admin.startRegistration),
                 ),
               ),
             ]
@@ -224,7 +244,7 @@ class _PartnerPageState extends State<PartnerPage> {
 
   List<Widget> _form(StudioApplication a, int step) {
     final locked = a.status == ApplicationStatus.review;
-    void edit(VoidCallback update) => context.admin.change(update);
+    void edit(VoidCallback update) => setState(update);
     final fields = switch (step) {
       0 => _profile(a, edit),
       1 => _rooms(a, edit),
@@ -266,7 +286,8 @@ class _PartnerPageState extends State<PartnerPage> {
             PanelButton(
               'Simpan, Lanjut Nanti',
               style: AppButtonStyle.text,
-              onPressed: () {
+              onPressed: () async {
+                if (!await _save(a) || !mounted) return;
                 context.toast('Draf disimpan, lanjutkan kapan saja');
                 if (a.status != ApplicationStatus.draft) _open(null);
               },
@@ -301,7 +322,7 @@ class _PartnerPageState extends State<PartnerPage> {
             text: a.name,
             hint: 'Nama studionya',
             maxLength: 40,
-            error: _nameProblem(a),
+            error: requiredError(_tried, a.name),
             onChanged: (text) => edit(() => a.name = text),
           ),
           PanelField(
@@ -321,6 +342,40 @@ class _PartnerPageState extends State<PartnerPage> {
           ),
           FieldPair(
             PanelField(
+              'Area',
+              text: a.area,
+              hint: 'Contoh: Tebet',
+              maxLength: 50,
+              error: requiredError(_tried, a.area),
+              onChanged: (text) => edit(() => a.area = text),
+            ),
+            PanelSelect(
+              'Kota',
+              {
+                _pickCity,
+                ...admin.options(OptionKind.areas),
+                if (a.city.isNotEmpty) a.city,
+              }.toList(),
+              selected: a.city.isEmpty ? _pickCity : a.city,
+              error: requiredError(_tried, a.city),
+              onSelected: (city) =>
+                  edit(() => a.city = city == _pickCity ? '' : city),
+            ),
+          ),
+          PanelField(
+            'Titik peta',
+            text: a.location,
+            hint: 'Contoh: -6.2264, 106.8536',
+            help:
+                'Boleh dikosongkan. Salin angkanya dari Google Maps supaya '
+                'studiomu muncul di peta.',
+            error: a.location.trim().isNotEmpty && a.point == null
+                ? 'Tulis dua angka yang dipisah koma.'
+                : null,
+            onChanged: (text) => edit(() => a.location = text),
+          ),
+          FieldPair(
+            PanelField(
               'WhatsApp studio',
               text: a.whatsapp,
               hint: '08xx',
@@ -332,15 +387,14 @@ class _PartnerPageState extends State<PartnerPage> {
               text: a.hours,
               hint: 'Contoh: 10:00–22:00',
               error: _tried && a.hours.isNotEmpty && a.hoursRange == null
-                  ? 'Tulis seperti 10:00–22:00, paling awal 10:00 dan paling '
-                        'malam 22:00.'
+                  ? 'Tulis seperti 10:00–22:00.'
                   : requiredError(_tried, a.hours),
               onChanged: (text) => edit(() => a.hours = text),
             ),
           ),
           ChipField(
             'Kategori',
-            admin.categories.keys,
+            {...admin.options(OptionKind.categories), ...a.categories},
             selected: a.categories,
             error: _tried && a.categories.isEmpty
                 ? 'Pilih minimal satu.'
@@ -349,7 +403,7 @@ class _PartnerPageState extends State<PartnerPage> {
           ),
           ChipField(
             'Fasilitas',
-            admin.facilities.keys,
+            {...admin.options(OptionKind.facilities), ...a.facilities},
             selected: a.facilities,
             onChanged: () => edit(() {}),
           ),
@@ -416,13 +470,10 @@ class _PartnerPageState extends State<PartnerPage> {
   }
 
   Future<void> _editRoom(StudioApplication a, [PanelRoom? room]) async {
-    final admin = context.admin;
-    final types = [
-      for (final type in admin.roomTypes.entries)
-        if (type.value) type.key,
-    ];
+    final types = context.admin.options(OptionKind.roomTypes);
     var name = room?.name ?? 'Room ${a.rooms.length + 1}';
-    var type = room?.type ?? types.first;
+    var type = room?.type ?? types.firstOrNull ?? '';
+    var size = room?.size ?? '';
     var capacity = room?.capacity ?? 0;
     var price = room?.price ?? 0;
     var tried = false;
@@ -441,7 +492,11 @@ class _PartnerPageState extends State<PartnerPage> {
       confirm: 'Simpan',
       onConfirm: () {
         tried = true;
-        return nameProblem() == null && capacity > 0 && price > 0;
+        return nameProblem() == null &&
+            type.isNotEmpty &&
+            size.trim().isNotEmpty &&
+            capacity > 0 &&
+            price >= minPrice;
       },
       children: (dialog, update) => [
         FieldPair(
@@ -486,12 +541,25 @@ class _PartnerPageState extends State<PartnerPage> {
             help: price == 0 ? null : rupiah(price),
             number: true,
             maxLength: 7,
-            error: tried && price <= 0 ? 'Wajib diisi.' : null,
+            error: tried && price < minPrice
+                ? 'Minimal ${rupiah(minPrice)}.'
+                : null,
             onChanged: (text) {
               price = int.tryParse(text) ?? 0;
               update();
             },
           ),
+        ),
+        PanelField(
+          'Ukuran',
+          text: size,
+          hint: 'Contoh: 5 × 6 m',
+          maxLength: 16,
+          error: requiredError(tried, size),
+          onChanged: (text) {
+            size = text;
+            update();
+          },
         ),
         if (room != null)
           Align(
@@ -507,20 +575,23 @@ class _PartnerPageState extends State<PartnerPage> {
       ],
     );
     if (!mounted || !(saved || delete)) return;
-    admin.change(() {
-      if (delete) {
+    final item = PanelRoom(
+      name.trim(),
+      type,
+      price,
+      id: room?.id,
+      capacity: capacity,
+      size: size.trim(),
+    );
+    setState(() {
+      if (room == null) {
+        a.rooms.add(item);
+      } else if (delete) {
         a.rooms.remove(room);
-        return;
+      } else {
+        a.rooms[a.rooms.indexOf(room)] = item;
       }
-      final item = room ?? PanelRoom('', type, 0);
-      item
-        ..name = name.trim()
-        ..type = type
-        ..capacity = capacity
-        ..price = price;
-      if (room == null) a.rooms.add(item);
     });
-    context.toast(delete ? 'Sudah dihapus' : 'Perubahan disimpan');
   }
 
   List<Widget> _identity(
@@ -530,42 +601,38 @@ class _PartnerPageState extends State<PartnerPage> {
     PanelCard(
       title: 'KTP pengelola',
       children: [
+        PanelField(
+          'Nama lengkap',
+          text: a.manager,
+          hint: 'Nama sesuai KTP',
+          maxLength: 100,
+          error: requiredError(_tried, a.manager),
+          onChanged: (text) => edit(() => a.manager = text),
+        ),
         Row(
           spacing: AppSpace.lg,
           children: [
-            Container(
-              width: 112,
-              height: 72,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: context.colors.surface,
-                borderRadius: BorderRadius.circular(AppRadius.tag),
-              ),
-              child: AppIcon(
-                a.idPhoto ? 'check' : 'image',
-                color: context.colors.textSecondary,
-              ),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.tag),
+              child: IdPhoto(a.idPhoto, width: 112, height: 72),
             ),
             Expanded(
               child: TwoLines(
-                a.idPhoto
-                    ? 'Foto KTP ${context.admin.account!.name}'
-                    : 'Belum ada foto KTP',
+                a.idPhoto == null ? 'Belum ada foto KTP' : 'Foto KTP terpasang',
                 'Jelas dan nggak terpotong',
               ),
             ),
-            // shortcut: fotonya belum benar-benar diunggah. Pakai pemilih
-            // berkas setelah ada tempat menyimpan yang aman untuk KTP.
             PanelButton.outline(
-              a.idPhoto ? 'Ganti' : 'Pilih Foto',
-              onPressed: () {
-                edit(() => a.idPhoto = true);
-                context.toast('Foto terpasang');
+              a.idPhoto == null ? 'Pilih Foto' : 'Ganti',
+              onPressed: () async {
+                final photo = await uploadPhoto(context);
+                if (photo != null && mounted) edit(() => a.idPhoto = photo);
               },
             ),
           ],
         ),
-        if (_tried && !a.idPhoto) const _Problem('Foto KTP wajib diisi.'),
+        if (_tried && a.idPhoto == null)
+          const _Problem('Foto KTP wajib diisi.'),
       ],
     ),
     PanelCard(
@@ -583,14 +650,14 @@ class _PartnerPageState extends State<PartnerPage> {
       title: 'Yang dibayar ke kamu',
       spacing: AppSpace.md,
       children: [
-        InfoRow(
-          'Komisi Senada',
-          '${context.admin.commissionPercent}% dari sewa',
-        ),
+        InfoRow('Komisi Senada', switch (context.admin.currentRules) {
+          final rules? => '${rules.commission}% dari sewa',
+          null => '…',
+        }),
         const InfoRow('Pencairan', 'Setiap Senin'),
       ],
     ),
-    if (a.status != ApplicationStatus.review)
+    if (a.editable)
       CheckRow(
         'Datanya benar dan aku setuju dengan aturan mitra Senada',
         value: _agreed,
@@ -599,31 +666,20 @@ class _PartnerPageState extends State<PartnerPage> {
   ];
 
   List<Widget> _status(StudioApplication a) {
-    final admin = context.admin;
-    final live =
-        a.status == ApplicationStatus.approved &&
-        admin.ownStudios.any((s) => s.name == a.name.trim() && s.published);
     final fixCount =
         const ['', 'satu', 'dua', 'tiga'].elementAtOrNull(a.fixes.length) ??
         '${a.fixes.length}';
     final (icon, title, text, label, kind) = switch (a.status) {
-      ApplicationStatus.draft || ApplicationStatus.review => (
+      // Yang disetujui langsung diganti panel studionya.
+      ApplicationStatus.draft ||
+      ApplicationStatus.review ||
+      ApplicationStatus.approved => (
         'document',
         'Pengajuanmu lagi ditinjau',
         'Biasanya selesai dalam 2 hari kerja. Kami kabari lewat email begitu '
             'ada hasilnya.',
         'Sedang ditinjau',
         StatusKind.waiting,
-      ),
-      ApplicationStatus.approved => (
-        'check',
-        'Studiomu disetujui',
-        live
-            ? 'Datanya sudah lengkap, jadi studio langsung tampil di aplikasi.'
-            : 'Lengkapi room, harga, dan foto di panel. Setelah lengkap, '
-                  'studio langsung tampil di aplikasi.',
-        'Disetujui',
-        StatusKind.success,
       ),
       ApplicationStatus.rejected => (
         'close',
@@ -643,10 +699,6 @@ class _PartnerPageState extends State<PartnerPage> {
       ),
     };
     final result = switch (a.status) {
-      ApplicationStatus.approved => (
-        'Disetujui',
-        'Panel studio sudah bisa dibuka',
-      ),
       ApplicationStatus.rejected => (
         'Ditolak',
         'Alasannya juga dikirim ke email',
@@ -706,7 +758,10 @@ class _PartnerPageState extends State<PartnerPage> {
           Timeline([
             (
               title: 'Data dikirim',
-              text: '${a.submittedAt.dateLabel}, ${a.submittedAt.timeLabel}',
+              text: switch (a.submittedAt) {
+                final at? => '${at.dateLabel}, ${at.timeLabel}',
+                null => '',
+              },
               done: true,
             ),
             (
@@ -725,25 +780,14 @@ class _PartnerPageState extends State<PartnerPage> {
         ],
       ),
       ToolRow(
-        start: [
-          PanelButton(
-            'Hubungi Tim Senada',
-            style: AppButtonStyle.text,
-            onPressed: () => context.toast('Membuka WhatsApp'),
-          ),
-        ],
         end: [
           switch (a.status) {
-            ApplicationStatus.approved => PanelButton(
-              'Buka Panel Studio',
-              onPressed: () {
-                admin.openApproved(a);
-                context.goTo('/');
-              },
-            ),
             ApplicationStatus.rejected => PanelButton(
               'Ajukan Lagi',
-              onPressed: () => _open(0),
+              onPressed: () {
+                final admin = context.admin;
+                context.attempt(() => admin.startRegistration(a));
+              },
             ),
             ApplicationStatus.needsFix => PanelButton(
               'Kirim Ulang',
