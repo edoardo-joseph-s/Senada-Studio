@@ -1,17 +1,18 @@
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_theme.dart';
+import '../../widgets/agree_row.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/overlays.dart';
-import '../admin_shell.dart';
 import '../admin_state.dart';
 import '../widgets/panel_parts.dart';
 
-enum _Step { signIn, forgot, linkSent }
+enum _Step { signIn, forgot, invited, linkSent }
 
-/// Masuk dan lupa kata sandi. Yang diundang membuat kata sandinya lewat tautan
-/// di email, jadi tidak ada halaman khusus undangan.
+/// Masuk, lupa kata sandi, dan undangan. Yang diundang membuat kata sandinya
+/// lewat tautan di email, sama seperti yang lupa kata sandi.
 class AuthPage extends StatefulWidget {
   const AuthPage({super.key});
 
@@ -23,6 +24,7 @@ class _AuthPageState extends State<AuthPage> {
   var _step = _Step.signIn;
   var _email = '';
   var _password = '';
+  var _remember = true;
 
   void _go(_Step step) => setState(() {
     _step = step;
@@ -35,7 +37,9 @@ class _AuthPageState extends State<AuthPage> {
   Future<void> _signIn() async {
     if (!_canSignIn) return;
     final login = context.admin.login;
-    await context.attempt(() => login.signIn(_email.trim(), _password));
+    await context.attempt(
+      () => login.signIn(_email.trim(), _password, remember: _remember),
+    );
   }
 
   Future<void> _sendLink() async {
@@ -64,50 +68,67 @@ class _AuthPageState extends State<AuthPage> {
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final login = context.admin.login;
     return Scaffold(
-      body: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (wide) const Expanded(flex: 4, child: _Photo()),
-          Expanded(
-            flex: 5,
-            child: LayoutBuilder(
-              builder: (context, constraints) => SingleChildScrollView(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpace.xl,
-                      vertical: 48,
-                    ),
+      backgroundColor: AppColors.authBackground,
+      body: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minWidth: constraints.maxWidth,
+              minHeight: constraints.maxHeight,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.xl,
+                vertical: 48,
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                spacing: AppSpace.xxl,
+                children: [
+                  // Menahan form di tengah ruang di atas keterangan bawah.
+                  const SizedBox.shrink(),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 400),
                     child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      spacing: AppSpace.xxl,
+                      spacing: AppSpace.xl,
                       children: [
-                        const SenadaLogo(),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 400),
-                          child: Column(
-                            key: ValueKey((_step, context.admin.login.email)),
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            spacing: AppSpace.screen,
-                            children: _form(context),
-                          ),
+                        SvgPicture.asset(
+                          'assets/icons/logo.svg',
+                          width: 48,
+                          height: 48,
+                          semanticsLabel: 'Senada Studio',
                         ),
-                        const PanelCaption(
-                          'Akses panel cuma lewat undangan. Tautannya ada di '
-                          'email kamu.',
-                          align: TextAlign.center,
+                        Column(
+                          key: ValueKey((_step, login.email)),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: AppSpace.screen,
+                          children: _form(context),
                         ),
                       ],
                     ),
                   ),
-                ),
+                  if (_step == _Step.signIn && login.email == null)
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: AppSpace.xs,
+                      children: [
+                        const PanelCaption('Akses panel cuma lewat undangan.'),
+                        PanelLink(
+                          'Punya undangan?',
+                          small: true,
+                          onTap: () => _go(_Step.invited),
+                        ),
+                      ],
+                    )
+                  else
+                    const SizedBox.shrink(),
+                ],
               ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -135,8 +156,8 @@ class _AuthPageState extends State<AuthPage> {
     );
     return switch (_step) {
       _Step.signIn => [
-        const AuthTitle(
-          'Masuk ke panel',
+        const AuthTitle.centered(
+          'Selamat Datang Pengelola',
           'Pakai email yang terdaftar di undanganmu.',
         ),
         _emailField(_signIn),
@@ -146,14 +167,25 @@ class _AuthPageState extends State<AuthPage> {
           onChanged: (text) => setState(() => _password = text),
           onSubmitted: _signIn,
         ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: PanelLink('Lupa kata sandi?', onTap: () => _go(_Step.forgot)),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: AppSpace.md,
+          runSpacing: AppSpace.md,
+          children: [
+            AgreeRow(
+              'Ingat perangkat ini 30 hari',
+              inline: true,
+              value: _remember,
+              onChanged: (value) => setState(() => _remember = value),
+            ),
+            PanelLink('Lupa kata sandi?', onTap: () => _go(_Step.forgot)),
+          ],
         ),
         _button('Masuk', _canSignIn ? _signIn : null),
       ],
       _Step.forgot => [
-        const AuthTitle(
+        const AuthTitle.centered(
           'Lupa kata sandi',
           'Kami kirim tautan buat bikin kata sandi baru.',
         ),
@@ -161,8 +193,17 @@ class _AuthPageState extends State<AuthPage> {
         _button('Kirim Tautan', isEmail(_email) ? _sendLink : null),
         back,
       ],
+      _Step.invited => [
+        const AuthTitle.centered(
+          'Punya undangan?',
+          'Isi email yang diundang. Kami kirim tautan buat bikin kata sandinya.',
+        ),
+        _emailField(_sendLink),
+        _button('Kirim Tautan', isEmail(_email) ? _sendLink : null),
+        back,
+      ],
       _Step.linkSent => [
-        const AuthTitle(
+        const AuthTitle.centered(
           'Cek email kamu',
           'Kalau emailnya terdaftar, tautannya sudah kami kirim. Bikin kata '
               'sandi baru di sana, lalu masuk lagi.',
@@ -186,7 +227,7 @@ class _AuthPageState extends State<AuthPage> {
     );
     if (!admin.login.verified) {
       return [
-        AuthTitle(
+        AuthTitle.centered(
           'Verifikasi email kamu',
           'Buka tautan yang kami kirim ke $email, lalu kembali ke sini.',
           icon: 'lock',
@@ -198,12 +239,12 @@ class _AuthPageState extends State<AuthPage> {
     }
     if (admin.blockedReason case final reason?) {
       return [
-        AuthTitle('Akun ini lagi diblokir', '$reason.', icon: 'lock'),
+        AuthTitle.centered('Akun ini lagi diblokir', '$reason.', icon: 'lock'),
         leave,
       ];
     }
     return [
-      AuthTitle(
+      AuthTitle.centered(
         'Akun ini nggak punya akses ke panel',
         '$email terdaftar sebagai penyewa. Untuk booking studio, pakai '
             'aplikasi Senada Studio di HP.',
@@ -219,17 +260,27 @@ class _AuthPageState extends State<AuthPage> {
 }
 
 class AuthTitle extends StatelessWidget {
-  const AuthTitle(this.title, this.text, {super.key, this.icon});
+  const AuthTitle(this.title, this.text, {super.key})
+    : icon = null,
+      centered = false;
+
+  /// Rata tengah di halaman masuk, dengan [icon] bila perlu.
+  const AuthTitle.centered(this.title, this.text, {super.key, this.icon})
+    : centered = true;
 
   final String title;
   final String text;
   final String? icon;
+  final bool centered;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final align = centered ? TextAlign.center : TextAlign.start;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: centered
+          ? CrossAxisAlignment.center
+          : CrossAxisAlignment.start,
       spacing: AppSpace.sm,
       children: [
         if (icon != null)
@@ -245,39 +296,14 @@ class AuthTitle extends StatelessWidget {
           header: true,
           child: Text(
             title,
+            textAlign: align,
             style: AppText.display.copyWith(color: colors.textPrimary),
           ),
         ),
-        Text(text, style: AppText.body.copyWith(color: colors.textSecondary)),
-      ],
-    );
-  }
-}
-
-class _Photo extends StatelessWidget {
-  const _Photo();
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Image.asset(
-          'assets/images/home/banner_jadwal.jpg',
-          fit: BoxFit.cover,
-          excludeFromSemantics: true,
-        ),
-        Align(
-          alignment: Alignment.bottomCenter,
-          child: Container(
-            width: double.infinity,
-            color: AppColors.light.overlay,
-            padding: const EdgeInsets.all(AppSpace.xxl),
-            child: Text(
-              'Kelola booking, studio, dan pembayaran dari satu tempat.',
-              style: AppText.title.copyWith(color: AppColors.alwaysLight),
-            ),
-          ),
+        Text(
+          text,
+          textAlign: align,
+          style: AppText.body.copyWith(color: colors.textSecondary),
         ),
       ],
     );

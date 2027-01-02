@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 
 import 'api.dart';
 
@@ -12,7 +13,9 @@ abstract class Login {
 
   /// Membaca ulang apakah emailnya sudah diverifikasi.
   Future<void> reload();
-  Future<void> signIn(String email, String password);
+
+  /// Di website, tanpa [remember] sesinya hilang begitu tabnya ditutup.
+  Future<void> signIn(String email, String password, {bool remember = true});
   Future<void> signInWithGoogle();
 
   /// Cara masuk yang terpasang di akun ini.
@@ -56,9 +59,25 @@ class FirebaseLogin implements Login {
   });
 
   @override
-  Future<void> signIn(String email, String password) => _run(
-    () => _auth.signInWithEmailAndPassword(email: email, password: password),
-  );
+  Future<void> signIn(String email, String password, {bool remember = true}) =>
+      _run(() async {
+        if (kIsWeb) {
+          await _auth.setPersistence(
+            remember ? Persistence.LOCAL : Persistence.SESSION,
+          );
+        }
+        await _auth.signInWithEmailAndPassword(
+          email: email,
+          password: password,
+        );
+      });
+
+  /// Mengeluarkan akun yang terakhir masuk lebih lama dari [age].
+  Future<void> expireAfter(Duration age) async {
+    final user = await _auth.authStateChanges().first;
+    final last = user?.metadata.lastSignInTime;
+    if (last != null && DateTime.now().difference(last) > age) await signOut();
+  }
 
   @override
   Future<void> signInWithGoogle() =>

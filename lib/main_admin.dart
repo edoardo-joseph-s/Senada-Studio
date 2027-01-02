@@ -13,5 +13,7 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   final login = FirebaseLogin();
+  // Sesuai pilihan "Ingat perangkat ini 30 hari" di halaman masuk.
+  await login.expireAfter(const Duration(days: 30));
   runApp(AdminApp(state: AdminState(Api(token: login.token), login)));
 }
