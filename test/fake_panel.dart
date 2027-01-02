@@ -41,8 +41,9 @@ class FakePanel {
       client: MockClient.streaming((request, body) async {
         final path = request.url.path.substring(4);
         // Tidak pernah tersambung, jadi tidak ada timer yang tertinggal.
-        if (path == '/langsung')
+        if (path == '/langsung') {
           return Completer<http.StreamedResponse>().future;
+        }
         if (offline) throw http.ClientException('offline');
         final text = utf8.decode(await body.toBytes(), allowMalformed: true);
         var answer = (200, <String, dynamic>{'ok': true} as Object?);

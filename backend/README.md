@@ -51,8 +51,8 @@ Kesalahan selalu berbentuk `{ "error": "pesan siap tampil", ... }`. Waktu berupa
 | Merasa datang? Laporkan | `POST /bookings/:kode/lapor-datang` |
 | Tulis Ulasan, Ulasan Saya | `POST /bookings/:kode/ulasan {bintang, teks?, foto?}`, `GET /ulasan`, `POST /ulasan/:kode/lapor {alasan}` |
 | Pusat Bantuan | `GET /bantuan`, `POST /bantuan {topik, pesan, kode?}`, `POST /bantuan/:id/pesan {pesan}` |
-| Foto | `POST /foto` (isi gambar mentah, maks 700 KB) → `{url}`, `GET /foto/:id` |
-| Daftar jadi mitra | `GET` / `POST /pendaftaran`, `PUT /pendaftaran/:id {…isian, ajukan?}` |
+| Foto | `POST /foto` (isi gambar mentah, maks 700 KB) → `{url}`, `GET /foto/:id` (foto KTP cuma buat pemiliknya dan tim Senada) |
+| Daftar jadi mitra | `GET` / `POST /pendaftaran`, `PUT /pendaftaran/:id {…isian, ajukan?}`, `GET /pendaftaran/aturan` (termasuk komisi) |
 | S&K, Privasi, FAQ, Banner, Filter | `GET /konten/syarat\|privasi\|faq\|banner\|pilihan\|aturan` |
 
 Status booking: `belum_bayar`, `aktif`, `sedang_main`, `selesai`, `tidak_datang`, `dibatalkan`, `kedaluwarsa`. "Dicek" = `bayarTelat.status: "dicek"`.
