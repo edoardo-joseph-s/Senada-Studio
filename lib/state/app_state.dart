@@ -152,9 +152,12 @@ class AppState extends LiveData {
 
   bool notifies(String kind) => _profile['notif']?[kind] != false;
 
-  /// [password] diminta lagi karena tidak bisa dibatalkan.
+  /// Masuk lagi dulu karena tidak bisa dibatalkan. [password] dipakai kalau
+  /// akunnya punya kata sandi.
   Future<void> deleteAccount(String password) async {
-    await login.confirmPassword(password);
+    await (login.hasPassword
+        ? login.confirmPassword(password)
+        : login.confirmGoogle());
     await api.send('DELETE', '/akun');
     await login.signOut();
   }

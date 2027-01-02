@@ -14,8 +14,10 @@ void main() {
       {'masalah': null, 'booking': panel.bookings.first},
     );
     await pumpPanel(tester, server: panel, path: '/check-in');
+    expect(find.text('Nyalakan Kamera'), findsOneWidget);
     await tester.enterText(find.byType(EditableText).last, 'SND-2712-084');
     await tap(tester, find.text('Cek'));
+    expect(find.text('Nyalakan Kamera'), findsNothing);
     await tap(tester, find.text('Mulai Sesi'));
     expect(panel.changes, hasLength(1)); // room belum dicek
     await tap(tester, find.text('Room 1 sudah siap dipakai'));

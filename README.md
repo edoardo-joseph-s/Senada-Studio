@@ -14,7 +14,8 @@ Yang masih manual atau belum ada:
 - Pembayaran QRIS lewat [SumoPod](https://docs.sumopod.com/guides/managed-payment/create-managed-payment) butuh kunci di `backend/.env` dan backend yang bisa dijangkau dari internet.
 - Uang refund dan pencairan ditransfer sendiri oleh tim, panel cuma mencatat statusnya.
 - Email booking butuh ekstensi Trigger Email di Firebase. Email verifikasi dan kata sandi sudah dikirim Firebase Auth.
-- Scan QR check-in pakai kamera belum ada, resepsionis mengetik kodenya.
+- Scan QR check-in pakai kamera butuh panel yang dibuka lewat HTTPS atau `localhost`. Kodenya juga bisa diketik.
+- Notifikasi push dan login Google di iOS butuh akun Apple Developer, dan belum dites.
 
 ## Menjalankan
 

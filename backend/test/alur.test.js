@@ -7,6 +7,7 @@ import { after, before, test } from 'node:test';
 import { auth, getDb } from '../firebase.js';
 import { isiStudioContoh } from './contoh.js';
 import { sapu } from '../booking.js';
+import { kirimPush } from '../push.js';
 import { MENIT, seninDari, tambahHari, tambahHariKerja, tanggalWib } from '../aturan.js';
 
 assert.ok(process.env.FIRESTORE_EMULATOR_HOST, 'Jalankan lewat npm test');
@@ -325,6 +326,33 @@ test('bayar lewat SumoPod', async () => {
   const d = await data(b.kode);
   assert.deepEqual([d.status, d.idTransaksi, d.riwayat.length, d.bayarGanda], ['aktif', 'p-1', 2, undefined]);
   await tolak(404, 'POST', `/bookings/${b.kode}/simulasi-bayar`, nadia.token, {}, 3999); // tombol pura-pura mati kalau SumoPod dipakai
+});
+
+test('push cuma ke ponsel akun yang terakhir masuk, ponsel mati dibuang', async () => {
+  for (const o of [raka, nadia]) await ok('PUT', '/akun/perangkat', o.token, { id: 'hp-1' });
+  await ok('PUT', '/akun/perangkat', nadia.token, { id: 'hp-2' });
+  const perangkat = async (o) => (await db.doc(`users/${o.uid}`).get()).data().perangkat;
+  assert.deepEqual([await perangkat(raka), await perangkat(nadia)], [[], ['hp-1', 'hp-2']]);
+  const terkirim = [];
+  const pengirim = { sendEachForMulticast: async (m) => {
+    terkirim.push(m);
+    return { responses: [{ success: true }, { error: { code: 'messaging/registration-token-not-registered' } }] };
+  } };
+  const pesan = { data: () => ({ uid: nadia.uid, judul: 'Halo', isi: 'Isi' }), ref: { delete: async () => {} } };
+  await kirimPush(pesan, pengirim);
+  assert.deepEqual(terkirim, [{ fids: ['hp-1', 'hp-2'], notification: { title: 'Halo', body: 'Isi' } }]);
+  assert.deepEqual(await perangkat(nadia), ['hp-1']);
+  await kirimPush({ ...pesan, ref: { delete: async () => { throw Object.assign(new Error(), { code: 5 }); } } }, pengirim);
+  assert.equal(terkirim.length, 1); // sudah diambil server lain
+  await db.doc(`users/${nadia.uid}`).update({ perangkat: [] });
+});
+
+test('halaman bagikan studio', async () => {
+  await db.doc('studios/uji-nama').set({ nama: '<script>x</script>', area: 'A', kota: 'B', rooms: [], aktif: false, kategori: [], fasilitas: [], foto: [] });
+  const html = await (await fetch('http://localhost:3998/s/uji-nama')).text();
+  assert.ok(html.includes('senada://buka/studio/uji-nama') && !html.includes('<script>'));
+  await db.doc('studios/uji-nama').delete();
+  assert.equal((await fetch('http://localhost:3998/s/nggak-ada')).status, 404);
 });
 
 test('blokir pengguna, bantuan, dan hapus akun', async () => {

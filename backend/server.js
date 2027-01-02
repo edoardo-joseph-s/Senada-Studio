@@ -3,12 +3,14 @@ import { firestoreReady, getDb } from './firebase.js';
 import { Gagal } from './aturan.js';
 import { akun } from './akun.js';
 import { webhookSumopod } from './bayar.js';
+import { bagikan } from './bagikan.js';
 import { sapu } from './booking.js';
 import { foto } from './foto.js';
 import { langsung, pantau } from './langsung.js';
 import { panel } from './panel.js';
 import { pendaftaran } from './pendaftaran.js';
 import { penyewa } from './penyewa.js';
+import { pantauPush } from './push.js';
 
 const app = express();
 // Sebelum express.json, karena tanda tangannya dihitung dari isi mentah.
@@ -36,6 +38,7 @@ app.get('/health', async (_req, res) => {
   }
 });
 
+app.get('/s/:id', bagikan);
 app.get('/api/langsung', langsung);
 app.use('/api/foto', foto);
 app.use('/api/akun', akun);
@@ -54,6 +57,7 @@ if (firestoreReady()) {
   const jalankan = () => sapu().catch((err) => console.error('Sapu gagal:', err.message)).finally(() => setTimeout(jalankan, 30e3));
   jalankan();
   pantau();
+  pantauPush();
 }
 
 const port = Number(process.env.PORT) || 3000;

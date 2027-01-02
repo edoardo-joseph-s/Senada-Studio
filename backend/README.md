@@ -38,6 +38,8 @@ Kesalahan selalu berbentuk `{ "error": "pesan siap tampil", ... }`. Waktu berupa
 | Ganti Email | `POST /akun/email {email}`, `POST /akun/email/verifikasi {kode}` |
 | Hapus Akun | `DELETE /akun {alasan?}` |
 | Notifikasi | `GET /akun/notifikasi`, `POST /akun/notifikasi/dibaca` |
+| Notifikasi push | `PUT /akun/perangkat` `{id}` setelah masuk. `kabari` menulis antrean `push`, lalu server mengirimnya lewat Firebase Cloud Messaging |
+| Bagikan studio | `GET /s/:studioId` (di luar `/api`), halaman yang membuka `senada://buka/studio/:studioId` |
 | Favorit, Terakhir Dilihat | `PUT` / `DELETE /akun/favorit/:studioId`, `PUT /akun/dilihat/:studioId`, isinya lewat `GET /studios?id=a,b` |
 | Home, Cari, Filter, Peta | `GET /studios?q&kota&area&kategori&fasilitas&hargaMin&hargaMaks&kapasitas&tanggal&lat&lng&urut=terdekat\|rating\|termurah` |
 | Detail Studio, Ulasan | `GET /studios/:id`, `GET /studios/:id/ulasan?bintang&foto=1` |

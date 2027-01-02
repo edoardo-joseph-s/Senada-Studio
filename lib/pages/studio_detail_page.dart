@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/api.dart';
 import '../models/studio.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
@@ -33,14 +34,8 @@ class _StudioDetailPageState extends State<StudioDetailPage> {
   late Studio studio;
   int _photo = 0;
 
-  /// shortcut: tautannya belum bisa dibuka, ganti dengan domain web atau app
-  /// link begitu sudah ada.
   void _share() {
-    Clipboard.setData(
-      ClipboardData(
-        text: Uri(scheme: 'senada', path: studio.name).toString(),
-      ),
-    );
+    Clipboard.setData(ClipboardData(text: '$apiBase/s/${studio.id}'));
     context.toast('Tautan studio disalin');
   }
 

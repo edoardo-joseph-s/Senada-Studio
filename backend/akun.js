@@ -197,6 +197,19 @@ akun.post('/email/verifikasi', masuk, async (req, res) => {
   res.json({ email: ke });
 });
 
+// Satu ponsel cuma menerima kabar dari akun yang terakhir masuk di situ.
+akun.put('/perangkat', masuk, async (req, res) => {
+  const perangkat = teks(req.body?.id, 'Perangkat', 200);
+  const users = getDb().collection('users');
+  const batch = getDb().batch();
+  for (const { ref } of (await users.where('perangkat', 'array-contains', perangkat).get()).docs) {
+    if (ref.id !== req.user.uid) batch.update(ref, { perangkat: FieldValue.arrayRemove(perangkat) });
+  }
+  batch.update(userRef(req.user.uid), { perangkat: FieldValue.arrayUnion(perangkat) });
+  await batch.commit();
+  res.json({ ok: true });
+});
+
 akun.put('/favorit/:studioId', masuk, async (req, res) => {
   const id = idDokumen(req.params.studioId, 'Studio');
   if (!(await getDb().doc(`studios/${id}`).get()).exists) throw new Gagal(404, 'Studio nggak ketemu.');

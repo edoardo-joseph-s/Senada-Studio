@@ -19,6 +19,7 @@ import 'cancel_page.dart';
 import 'map_page.dart';
 import 'navigation.dart';
 import 'orders_page.dart';
+import 'receipt_page.dart';
 import 'reschedule_page.dart';
 
 class OrderDetailPage extends StatelessWidget {
@@ -78,7 +79,6 @@ class OrderDetailPage extends StatelessWidget {
         PriceCard(
           order.pricing,
           extra: _payment(context, order),
-          // shortcut: belum membuat berkas struk, perlu plugin PDF.
           footer: order.paidAt == null
               ? null
               : AppButton(
@@ -86,7 +86,7 @@ class OrderDetailPage extends StatelessWidget {
                   icon: 'download',
                   iconSize: 20,
                   style: AppButtonStyle.text,
-                  onPressed: () => context.comingSoon('Struk'),
+                  onPressed: () => context.push(ReceiptPage(order)),
                 ),
         ),
         ?policy,

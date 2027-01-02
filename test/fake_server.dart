@@ -44,6 +44,24 @@ class FakeLogin implements Login {
   }
 
   @override
+  bool hasPassword = true;
+  @override
+  bool hasGoogle = false;
+  @override
+  Future<void> setGoogle(bool on) async => hasGoogle = on;
+  @override
+  Future<void> signInWithGoogle() async {
+    hasGoogle = true;
+    hasPassword = false;
+    email = 'raka@example.test';
+    _changes.add(null);
+  }
+
+  int googleConfirms = 0;
+  @override
+  Future<void> confirmGoogle() async => googleConfirms++;
+
+  @override
   Future<void> register(String name, String email, String password) async {
     this.email = email;
     _verified = false;
