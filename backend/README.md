@@ -42,7 +42,7 @@ Kesalahan selalu berbentuk `{ "error": "pesan siap tampil", ... }`. Waktu berupa
 | Home, Cari, Filter, Peta | `GET /studios?q&kota&area&kategori&fasilitas&hargaMin&hargaMaks&kapasitas&tanggal&lat&lng&urut=terdekat\|rating\|termurah` |
 | Detail Studio, Ulasan | `GET /studios/:id`, `GET /studios/:id/ulasan?bintang&foto=1` |
 | Pilih Jadwal | `GET /studios/:id/jadwal?tanggal`, `POST /bookings {studioId, roomId, tanggal, jam, catatan?}` |
-| Kode Pembayaran | `POST /bookings/:kode/qris` (juga buat Coba Lagi) |
+| Pembayaran | `POST /bookings/:kode/qris` → `{tautan}` halaman bayar (juga buat Coba Lagi) |
 | Sudah terlanjur bayar? | `POST /bookings/:kode/cek-bayar` |
 | Pesanan Saya, Detail, E-Ticket | `GET /bookings`, `GET /bookings/:kode` (`qrCheckin` = isi QR) |
 | Ubah Jadwal | `POST /bookings/:kode/jadwal {tanggal, jam}` |
@@ -67,6 +67,16 @@ Status refund: `menunggu_rekening`, `ditahan` (nama nggak cocok), `menunggu`, `g
 `GET /notifikasi`, `GET /bookings`, `GET /bookings/:kode`, `POST /bookings/:kode/jadwal|tiket|batal|catatan|cocokkan|refund`, `GET /pembayaran/dicek`, `GET /refund?status`, `GET` / `POST /pencairan {studio: [{studioId, dibayar}]}`, `GET /pencairan/riwayat`, `POST /pencairan/:id {aksi: gagal|kirim_ulang, alasan?}`, `GET /rekening`, `POST /rekening/:studioId {cocok, nomor, alasan?}`, `GET /studios`, `POST /studios/:id/aktif`, `POST /undang-studio {nama, email}`, `GET /pendaftaran`, `POST /pendaftaran/:id {aksi: cek|setujui|perbaiki|tolak}`, `GET /ulasan?dilaporkan=1`, `POST /ulasan/:kode/tampil`, `GET /pengguna?q=email`, `POST /pengguna/:uid/blokir`, `GET /bantuan?status`, `POST /bantuan/:id`, `GET` / `PUT /konten/:id`, `PUT /pilihan`, `GET` / `PUT /aturan`, `GET` / `PUT /anggota`, `DELETE /anggota/:uid`, `GET /log`
 
 `GET /api/panel/saya` memberi tahu peran dan studio akun yang sedang masuk.
+
+## Pembayaran (SumoPod)
+
+1. Di [dashboard SumoPod](https://sumopod.com/dashboard/managed-payment), salin API Key ke `SUMOPOD_API_KEY`. Mulai dari mode Sandbox.
+2. Buka Settings → Webhook, isi `https://<alamat-server>/api/webhook/sumopod`, lalu **Save & Test**. Alamatnya harus bisa dijangkau dari internet, jadi `localhost` nggak bisa.
+3. Salin Signing Secret (`whsec_...`) ke `SUMOPOD_WEBHOOK_SECRET`, lalu nyalakan ulang server.
+4. Biarkan **Charge fee to customer** mati. Kalau jumlahnya beda dari total booking, pembayarannya masuk ke "perlu dicocokkan".
+5. Setelah lolos verifikasi Live, ganti kedua kunci dan `SUMOPOD_URL=https://api-pay.sumopod.com`.
+
+SumoPod nggak punya cek status. Kalau webhook gagal sampai, kirim ulang dari tab Webhooks di dashboard-nya. Tautan bayar berlaku minimal 1 jam, jadi yang dibayar setelah batas booking masuk ke "perlu dicocokkan" di panel.
 
 ## Pencairan
 

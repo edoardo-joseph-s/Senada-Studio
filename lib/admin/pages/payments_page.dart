@@ -242,7 +242,7 @@ class _MatchPaymentPageState extends State<MatchPaymentPage> {
               title: 'Apa yang terjadi',
               children: [
                 PanelText(
-                  '${booking.customer} bayar setelah kode QR kedaluwarsa. '
+                  '${booking.customer} bayar setelah batas waktunya lewat. '
                   'Uangnya sudah diterima, tapi slotnya sempat dilepas.',
                 ),
                 BookingHistory(booking),

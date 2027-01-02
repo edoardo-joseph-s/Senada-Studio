@@ -63,7 +63,7 @@ const readyReplies = {
       'buka Detail Pesanan, terus pencet Ubah Jadwal selama belum lewat batas '
       'ubahnya.',
   'QR kedaluwarsa':
-      'kode QR cuma berlaku beberapa menit. Kamu bisa pesan ulang selama '
+      'batas bayarnya cuma beberapa menit. Kamu bisa pesan ulang selama '
       'slotnya belum diambil orang lain.',
   'Email verifikasi belum masuk':
       'pencet Kirim Ulang di aplikasi, terus cek juga folder spam, ya.',

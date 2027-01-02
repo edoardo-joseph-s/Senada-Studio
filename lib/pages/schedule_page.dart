@@ -57,10 +57,10 @@ class _SchedulePageState extends State<SchedulePage> {
       context,
       title: 'Lanjut ke Pembayaran?',
       message:
-          'Kode QR cuma berlaku ${rules.payMinutes} menit. Pastikan jadwal '
+          'Batas bayarnya ${rules.payMinutes} menit. Pastikan jadwal '
           'kamu sudah benar.',
       cancel: 'Cek Lagi',
-      confirm: 'Ya, Buat Kode QR',
+      confirm: 'Ya, Bayar',
       content: _ConfirmDetails(
         rows: [
           ('Tanggal', start.shortLabel),

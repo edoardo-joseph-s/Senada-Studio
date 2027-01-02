@@ -2,7 +2,7 @@ import express from 'express';
 import { FieldValue } from 'firebase-admin/firestore';
 import { auth, getDb } from './firebase.js';
 import { baruMasuk, cekFoto, masuk, masukMeskiDiblokir } from './akun.js';
-import { buatQris, cekStatusBayar, simulasi, simulasiBayar } from './bayar.js';
+import { buatQris, simulasi, simulasiBayar } from './bayar.js';
 import { bacaAturan, batalkan, bookingRef, buatBooking, isiRekening, laporDatang, lepasDariAkun, ubahJadwal } from './booking.js';
 import { kabari } from './kabar.js';
 import {
@@ -186,7 +186,7 @@ penyewa.post('/bookings/:kode/qris', masuk, async (req, res) => {
   const b = await pesananku(req);
   res.json({ ...(await buatQris(b)), total: b.rincian.total, batasBayar: b.batasBayar });
 });
-aksi('cek-bayar', (b) => cekStatusBayar(b));
+aksi('cek-bayar', (b) => b); // SumoPod nggak punya cek status, hasilnya cuma datang lewat webhook
 aksi('jadwal', (b, { tanggal, jam }) => ubahJadwal(b.kode, { tanggal, jam }));
 aksi('batal', (b, { alasan, rekening }) => batalkan(b.kode, { oleh: { peran: 'penyewa', nama: null }, alasan, rekening }));
 aksi('rekening', (b, rekening) => isiRekening(b.kode, rekening));

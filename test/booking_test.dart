@@ -66,9 +66,9 @@ void main() {
     expect(find.text('Rp340.000'), findsNWidgets(2));
     await tapText(tester, 'Lanjut');
     expect(find.textContaining('Sesinya sudah dekat'), findsOneWidget);
-    await tapText(tester, 'Ya, Buat Kode QR');
+    await tapText(tester, 'Ya, Bayar');
     expect(find.text('Batas bayar: 27 Des 2026, 09:46'), findsOneWidget);
-    expect(find.bySemanticsLabel('Kode QR pembayaran'), findsOneWidget);
+    expect(find.text('Bayar Sekarang'), findsOneWidget);
     // Uangnya masuk, lalu server mengabari.
     server.setStatus(server.bookings.last, 'aktif');
     await settle(tester);
@@ -91,7 +91,7 @@ void main() {
     await tapText(tester, '14:00');
     await tapText(tester, 'Lanjut');
     server.full['akustika/room-1/2026-12-27']!.add(14);
-    await tapText(tester, 'Ya, Buat Kode QR');
+    await tapText(tester, 'Ya, Bayar');
     expect(find.text('Slot ini baru saja terisi'), findsOneWidget);
     await tapText(tester, 'Pilih Jam Lain');
     expect(find.text('Pilih jam dulu'), findsOneWidget);
@@ -126,16 +126,16 @@ void main() {
     expect(find.text('Pembayaranmu lagi dicek'), findsOneWidget);
   });
 
-  testWidgets('QR gagal dimuat bisa dicoba lagi', (tester) async {
+  testWidgets('halaman bayar gagal dimuat bisa dicoba lagi', (tester) async {
     final order = Order.fromJson(server.unpaid());
     await pumpPage(tester, const MainPage(), state: server.app);
     server.offline = true;
     await pumpPage(tester, PaymentPage(order), state: server.app);
-    expect(find.text('Kode QR gagal dimuat'), findsOneWidget);
+    expect(find.text('Halaman bayar gagal dimuat'), findsOneWidget);
     server.offline = false;
     await tester.tap(find.text('Coba Lagi'));
     await settle(tester);
-    expect(find.bySemanticsLabel('Kode QR pembayaran'), findsOneWidget);
+    expect(find.text('Bayar Sekarang'), findsOneWidget);
     server.setStatus(server.bookings.last, 'aktif');
     await settle(tester);
     await tester.pump(const Duration(minutes: 5));

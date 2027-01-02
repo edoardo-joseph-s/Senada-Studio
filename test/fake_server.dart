@@ -491,7 +491,10 @@ class FakeServer {
         };
         switch (parts[2]) {
           case 'qris':
-            return (200, {'isi': 'QRIS:${order['kode']}'});
+            return (
+              200,
+              {'tautan': 'https://pay.example.test/${order['kode']}'},
+            );
           case 'jadwal':
             order['mulai'] = ms(
               2026,

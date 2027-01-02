@@ -264,7 +264,7 @@ class OrderDetailPage extends StatelessWidget {
       case OrderStatus.expired:
         return const InfoBox(
           title: 'Waktu bayar habis',
-          text: 'Kode QR sudah kedaluwarsa, jadi slotnya dilepas lagi.',
+          text: 'Batas bayarnya lewat, jadi slotnya dilepas lagi.',
         );
       case OrderStatus.noShow:
         final limit = order.start

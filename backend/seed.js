@@ -28,7 +28,7 @@ const konten = {
     ['Gimana cara booking studio?', 'Pilih studio, tanggal, dan jam, terus bayar pakai QRIS. E-Ticket muncul setelah pembayaran berhasil.'],
     ['Jadwal booking bisa diubah?', 'Bisa, maksimal H-1 sebelum sesi, lewat Detail Pesanan.'],
     ['Kalau dibatalkan, dana balik?', 'Sewa dan PPN kembali dalam 3–7 hari kerja kalau dibatalkan maksimal H-1. Biaya layanan dan aplikasi tidak kembali.'],
-    ['Kode QR saya kedaluwarsa', 'Kode QR berlaku 5 menit. Pesan ulang selama slotnya belum diambil orang lain.'],
+    ['Waktu bayar saya habis', 'Batas bayarnya 5 menit. Pesan ulang selama slotnya belum diambil orang lain.'],
     ['Boleh datang telat?', 'Maksimal 15 menit dari jam mulai.'],
   ].map(([tanya, jawab]) => ({ tanya, jawab, tampil: true })) },
   banner: { diubah: now, isi: [{ judul: 'Jadwal kamu berubah?', keterangan: 'Ganti jam langsung dari Detail Pesanan sampai H-1', tombol: 'Lihat Pesanan', tujuan: 'pesanan', gambar: null, mulai: null, selesai: null, tampil: true }] },

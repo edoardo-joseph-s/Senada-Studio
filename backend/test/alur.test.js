@@ -1,7 +1,8 @@
 // Jalankan dengan `npm test`. Memakai emulator lokal, tidak pernah menyentuh Firestore asli.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHmac } from 'node:crypto';
+import { createServer } from 'node:http';
 import { after, before, test } from 'node:test';
 import { auth, getDb } from '../firebase.js';
 import { isiStudioContoh } from './contoh.js';
@@ -10,7 +11,13 @@ import { MENIT, seninDari, tambahHari, tambahHariKerja, tanggalWib } from '../at
 
 assert.ok(process.env.FIRESTORE_EMULATOR_HOST, 'Jalankan lewat npm test');
 const db = getDb();
-const KUNCI = 'kunci-uji';
+const RAHASIA = Buffer.from('rahasia-webhook-uji').toString('base64');
+const dimintaSumopod = [];
+const sumopod = createServer(async (req, res) => {
+  const isi = JSON.parse(Buffer.concat(await req.toArray()));
+  dimintaSumopod.push([req.url, req.headers['x-api-key'], isi]);
+  res.setHeader('Content-Type', 'application/json').end(JSON.stringify({ payment_id: 'p-1', order_id: isi.order_id, payment_link_url: 'https://pay.sumopod.com/pay/p-1', status: 'pending' }));
+});
 const server = [];
 const besok = tambahHari(tanggalWib(), 1);
 const lusa = tambahHari(tanggalWib(), 2);
@@ -71,8 +78,9 @@ let raka, nadia, admin, uang, bagas, rani;
 before(async () => {
   execFileSync(process.execPath, ['seed.js'], { env: process.env });
   await isiStudioContoh();
-  await nyalakan(3998, { SIMULASI_BAYAR: '1', MIDTRANS_SERVER_KEY: '' });
-  await nyalakan(3999, { MIDTRANS_SERVER_KEY: KUNCI });
+  await nyalakan(3998, { SIMULASI_BAYAR: '1', SUMOPOD_API_KEY: '' });
+  await new Promise((siap) => sumopod.listen(3997, siap));
+  await nyalakan(3999, { SUMOPOD_API_KEY: 'kunci-uji', SUMOPOD_WEBHOOK_SECRET: `whsec_${RAHASIA}`, SUMOPOD_URL: 'http://localhost:3997' });
   [raka, nadia, admin, uang, bagas, rani] = await Promise.all([
     orang('Raka Pratama', 'raka@email.example'), orang('Nadia Putri', 'nadia@email.example'), orang('Ayu Lestari', 'ayu@senada.example'),
     orang('Reza Maulana', 'reza@senada.example'), orang('Bagas Wirawan', 'bagas@email.example'), orang('Rani Puspita', 'rani@email.example'),
@@ -85,7 +93,10 @@ before(async () => {
   await ok('PUT', '/panel/tim/anggota', admin.token, { email: uang.email, peran: 'keuangan' });
   await ok('PUT', '/panel/studio/akustika/staf', bagas.token, { email: rani.email, peran: 'resepsionis' });
 });
-after(() => server.forEach((p) => p.kill()));
+after(() => {
+  server.forEach((p) => p.kill());
+  sumopod.close();
+});
 
 test('daftar, verifikasi, dan reset kata sandi', async () => {
   const { idToken, localId: uid } = await authApi('signUp', { email: 'baru@email.example', password: 'rahasia123' });
@@ -289,16 +300,31 @@ test('blokir jam, kelola room, dan alat', async () => {
   assert.equal((await ok('POST', `/panel/tim/bookings/${b.kode}/batal`, admin.token, { alasan: 'Diminta penyewa' })).refund.jumlah, 499500);
 });
 
-test('webhook Midtrans', async () => {
+test('bayar lewat SumoPod', async () => {
   const b = await pesan(nadia, { tanggal: lusa, jam: 20 });
-  const isi = { order_id: `${b.kode}-1`, status_code: '200', gross_amount: '340000.00', transaction_status: 'settlement', transaction_id: 'tx-1', settlement_time: new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 19).replace('T', ' ') };
-  const tanda = createHash('sha512').update(isi.order_id + isi.status_code + isi.gross_amount + KUNCI).digest('hex');
-  await tolak(403, 'POST', '/webhook/midtrans', null, { ...isi, signature_key: tanda.replace(/^./, (c) => (c === '0' ? '1' : '0')) }, 3999);
+  const qris = () => ok('POST', `/bookings/${b.kode}/qris`, nadia.token, {}, 3999);
+  assert.equal((await qris()).tautan, 'https://pay.sumopod.com/pay/p-1');
+  await qris(); // tautannya dipakai lagi, bukan dibuat baru
+  const [[url, kunci, diminta], ...lagi] = dimintaSumopod;
+  assert.deepEqual([url, kunci, diminta.amount, diminta.currency, lagi.length], ['/api/v1/payments', 'kunci-uji', 340000, 'IDR', 0]);
+
+  const kirim = (isi, tanda) => {
+    const body = JSON.stringify(isi);
+    const waktu = String(Math.floor(Date.now() / 1000));
+    const benar = createHmac('sha256', Buffer.from(RAHASIA, 'base64')).update(`msg-1.${waktu}.${body}`).digest('base64');
+    return fetch('http://localhost:3999/api/webhook/sumopod', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'svix-id': 'msg-1', 'svix-timestamp': waktu, 'svix-signature': tanda ?? `v1,bGFtYQ== v1,${benar}` }, body,
+    }).then((r) => r.status);
+  };
+  const lunasi = (event_type) => ({ event_type, data: { payment_id: 'p-1', order_id: diminta.order_id, amount: 340000, status: 'completed', paid_at: new Date().toISOString() } });
+  assert.equal(await kirim(lunasi('payment.completed'), 'v1,c2FsYWg='), 403);
+  assert.equal(await kirim({ event_type: 'payment.test' }, 'v1,'), 200);
+  assert.equal(await kirim(lunasi('payment.expired')), 200);
   assert.equal((await data(b.kode)).status, 'belum_bayar');
-  for (let i = 0; i < 2; i++) await ok('POST', '/webhook/midtrans', null, { ...isi, signature_key: tanda }, 3999);
+  for (let i = 0; i < 2; i++) assert.equal(await kirim(lunasi('payment.completed')), 200);
   const d = await data(b.kode);
-  assert.deepEqual([d.status, d.idTransaksi, d.riwayat.length, d.bayarGanda], ['aktif', 'tx-1', 2, undefined]);
-  await tolak(404, 'POST', `/bookings/${b.kode}/simulasi-bayar`, nadia.token, {}, 3999); // tombol pura-pura mati kalau Midtrans dipakai
+  assert.deepEqual([d.status, d.idTransaksi, d.riwayat.length, d.bayarGanda], ['aktif', 'p-1', 2, undefined]);
+  await tolak(404, 'POST', `/bookings/${b.kode}/simulasi-bayar`, nadia.token, {}, 3999); // tombol pura-pura mati kalau SumoPod dipakai
 });
 
 test('blokir pengguna, bantuan, dan hapus akun', async () => {

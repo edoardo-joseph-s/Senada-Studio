@@ -2,7 +2,7 @@ import express from 'express';
 import { firestoreReady, getDb } from './firebase.js';
 import { Gagal } from './aturan.js';
 import { akun } from './akun.js';
-import { webhookMidtrans } from './bayar.js';
+import { webhookSumopod } from './bayar.js';
 import { sapu } from './booking.js';
 import { foto } from './foto.js';
 import { langsung, pantau } from './langsung.js';
@@ -11,6 +11,11 @@ import { pendaftaran } from './pendaftaran.js';
 import { penyewa } from './penyewa.js';
 
 const app = express();
+// Sebelum express.json, karena tanda tangannya dihitung dari isi mentah.
+app.post('/api/webhook/sumopod', express.raw({ type: () => true, limit: '200kb' }), async (req, res) => {
+  await webhookSumopod(req.headers, req.body);
+  res.json({ ok: true });
+});
 app.use(express.json({ limit: '200kb' }));
 // Aman dibuka untuk semua asal: aksesnya lewat header Authorization, bukan cookie.
 app.use((req, res, next) => {
@@ -31,10 +36,6 @@ app.get('/health', async (_req, res) => {
   }
 });
 
-app.post('/api/webhook/midtrans', async (req, res) => {
-  await webhookMidtrans(req.body);
-  res.json({ ok: true });
-});
 app.get('/api/langsung', langsung);
 app.use('/api/foto', foto);
 app.use('/api/akun', akun);

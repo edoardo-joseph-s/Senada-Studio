@@ -346,10 +346,10 @@ class AppState extends LiveData {
     ),
   );
 
-  /// Isi QRIS. `image` dipakai kalau penyedianya cuma memberi gambar.
-  Future<({String? text, String? image})> paymentQr(Order order) async {
+  /// Halaman bayar QRIS di luar aplikasi.
+  Future<Uri> paymentLink(Order order) async {
     final json = await api.send('POST', '/bookings/${order.code}/qris');
-    return (text: json['isi'] as String?, image: json['gambar'] as String?);
+    return Uri.parse(json['tautan']);
   }
 
   Future<Order> checkPayment(Order order) => _order(order, 'cek-bayar');
