@@ -11,9 +11,8 @@ import '../widgets/panel_parts.dart';
 import '../widgets/panel_table.dart';
 import 'banners_page.dart';
 
-StatusDot _policyStatus(Policy policy) => policy.published
-    ? const StatusDot('Terbit', StatusKind.success)
-    : const StatusDot('Masih draf', StatusKind.failed);
+Future<void> _saveFaqs(AdminState admin, Iterable<Faq> faqs) =>
+    admin.saveContent('faq', [for (final faq in faqs) faq.json]);
 
 class ContentPage extends StatefulWidget {
   const ContentPage({super.key});
@@ -75,20 +74,19 @@ class _ContentPageState extends State<ContentPage> {
     if (!mounted) return;
     if (delete) return _delete(faq!);
     if (!saved) return;
-    admin.act(
-      '${faq == null ? 'Menambah' : 'Mengubah'} pertanyaan “${question.trim()}”',
-      'Konten',
-      () {
-        if (faq == null) {
-          admin.faqs.add(Faq(question.trim(), answer.trim()));
-        } else {
-          faq
-            ..question = question.trim()
-            ..answer = answer.trim();
-        }
-      },
-    );
-    context.toast('Perubahan disimpan');
+    final edited = Faq(question.trim(), answer.trim(), on: faq?.on ?? true);
+    await _save([
+      // Dicocokkan dari pertanyaannya, karena daftarnya bisa dimuat ulang.
+      for (final old in admin.faqs)
+        old.question == faq?.question ? edited : old,
+      if (faq == null) edited,
+    ], 'Perubahan disimpan');
+  }
+
+  Future<void> _save(List<Faq> faqs, String done) async {
+    final admin = context.admin;
+    final saved = await context.attempt(() => _saveFaqs(admin, faqs));
+    if (saved && mounted) context.toast(done);
   }
 
   Future<void> _delete(Faq faq) async {
@@ -101,19 +99,16 @@ class _ContentPageState extends State<ContentPage> {
       children: (_, _) => [PanelText(faq.question, strong: true)],
     );
     if (!confirmed || !mounted) return;
-    admin.act(
-      'Menghapus pertanyaan “${faq.question}”',
-      'Konten',
-      () => admin.faqs.remove(faq),
-    );
-    context.toast('Sudah dihapus');
+    await _save([
+      for (final old in admin.faqs)
+        if (old.question != faq.question) old,
+    ], 'Sudah dihapus');
   }
 
   @override
   Widget build(BuildContext context) {
     final admin = context.admin;
     final canEdit = admin.access(PanelArea.content) == PanelAccess.edit;
-    final drafts = admin.policies.where((p) => !p.published).length;
     return PanelScaffold(
       title: 'Konten',
       area: PanelArea.content,
@@ -144,23 +139,27 @@ class _ContentPageState extends State<ContentPage> {
               : PanelTable(
                   columns: const [
                     PanelColumn('Pertanyaan'),
-                    PanelColumn('Dibuka 30 hari', width: 110, end: true),
                     PanelColumn('Tampil', width: 60),
                   ],
                   rows: [
                     for (final faq in admin.faqs)
                       PanelRow([
                         faq.question,
-                        '${faq.opened}',
                         AppSwitch(
                           label: faq.question,
                           value: faq.on,
                           onChanged: canEdit
-                              ? (on) => admin.act(
-                                  '${on ? 'Menampilkan' : 'Menyembunyikan'} '
-                                      'pertanyaan “${faq.question}”',
-                                  'Konten',
-                                  () => faq.on = on,
+                              ? (on) => context.attempt(
+                                  () => _saveFaqs(admin, [
+                                    for (final old in admin.faqs)
+                                      old.question == faq.question
+                                          ? Faq(
+                                              old.question,
+                                              old.answer,
+                                              on: on,
+                                            )
+                                          : old,
+                                  ]),
                                 )
                               : null,
                         ),
@@ -173,7 +172,6 @@ class _ContentPageState extends State<ContentPage> {
               PanelColumn('Halaman'),
               PanelColumn('Versi', width: 80),
               PanelColumn('Terakhir diubah', width: 150),
-              PanelColumn('Status', width: 140),
             ],
             rows: [
               for (final p in admin.policies)
@@ -181,15 +179,9 @@ class _ContentPageState extends State<ContentPage> {
                   TwoLines(p.title, '${p.sections.length} bagian'),
                   p.version,
                   p.updated.dateLabel,
-                  _policyStatus(p),
                 ], onTap: () => context.open('/konten/${p.slug}')),
             ],
           ),
-          if (drafts > 0)
-            PanelNote(
-              '${drafts == 2 ? 'Kedua' : 'Satu'} halaman masih draf. Ganti '
-              'dengan teks resmi sebelum aplikasi dirilis.',
-            ),
         ],
       ],
     );
@@ -207,22 +199,6 @@ class PolicyEditPage extends StatefulWidget {
 
 class _PolicyEditPageState extends State<PolicyEditPage> {
   final _edited = <String, String>{};
-
-  void _store(Policy policy, String action, {bool publish = false}) {
-    final admin = context.admin;
-    admin.act('$action ${policy.title}', 'Konten', () {
-      policy.sections.addAll(_edited);
-      policy.updated = admin.now();
-      if (publish) {
-        policy
-          ..published = true
-          ..version = '${int.parse(policy.version.split('.').first) + 1}.0';
-      } else {
-        policy.published = false;
-      }
-    });
-    context.toast('Perubahan disimpan');
-  }
 
   Future<void> _publish(Policy policy) async {
     var checked = false;
@@ -246,7 +222,14 @@ class _PolicyEditPageState extends State<PolicyEditPage> {
       ],
     );
     if (!confirmed || !mounted) return;
-    _store(policy, 'Menerbitkan', publish: true);
+    final admin = context.admin;
+    final saved = await context.attempt(
+      () => admin.saveContent(policy.slug, [
+        for (final MapEntry(:key, :value) in policy.sections.entries)
+          {'judul': key, 'teks': (_edited[key] ?? value).trim()},
+      ], version: policy.nextVersion),
+    );
+    if (saved && mounted) context.toast('Perubahan disimpan');
   }
 
   @override
@@ -279,18 +262,16 @@ class _PolicyEditPageState extends State<PolicyEditPage> {
       children: [
         ToolRow(
           start: [
-            _policyStatus(policy),
             PanelText(
               'Versi ${policy.version} · ${policy.updated.dateLabel}',
               muted: true,
             ),
           ],
           end: [
-            PanelButton.outline(
-              'Simpan Draf',
-              onPressed: edit(() => _store(policy, 'Mengubah draf')),
+            PanelButton(
+              'Terbitkan',
+              onPressed: _edited.isEmpty ? null : edit(() => _publish(policy)),
             ),
-            PanelButton('Terbitkan', onPressed: edit(() => _publish(policy))),
           ],
         ),
         PanelCard(
@@ -301,6 +282,7 @@ class _PolicyEditPageState extends State<PolicyEditPage> {
                 '${index + 1}. $heading',
                 text: text,
                 lines: 3,
+                maxLength: 5000,
                 error: requiredError(true, _edited[heading] ?? text),
                 onChanged: (value) => setState(() => _edited[heading] = value),
               ),

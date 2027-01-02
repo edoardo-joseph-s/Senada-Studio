@@ -2,11 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import 'admin_state.dart';
 import 'data/panel_bookings.dart';
+import 'data/panel_support.dart';
 import 'pages/banners_page.dart';
 import 'pages/bookings_page.dart';
 import 'pages/content_page.dart';
 import 'pages/log_page.dart';
-import 'pages/notifications_page.dart';
 import 'pages/overview_page.dart';
 import 'pages/payments_page.dart';
 import 'pages/payouts_page.dart';
@@ -123,7 +123,7 @@ final teamPages = [
     (_, _) => const ReviewsPage(),
     icon: 'star_outline',
     area: PanelArea.studios,
-    badge: (admin) => admin.reportedReviews,
+    badge: (admin) => admin.reviews(reported: true).length,
   ),
   PanelPage(
     'banner',
@@ -131,15 +131,6 @@ final teamPages = [
     (id, _) => id == null ? const BannersPage() : BannerEditPage(id),
     icon: 'image',
     group: 'Isi aplikasi',
-    area: PanelArea.content,
-  ),
-  PanelPage(
-    'notifikasi',
-    'Notifikasi',
-    (id, query) => id == null
-        ? NotificationsPage(promo: query['tab'] == 'promo')
-        : PromoEditPage(id),
-    icon: 'bell',
     area: PanelArea.content,
   ),
   PanelPage(
@@ -163,7 +154,7 @@ final teamPages = [
     icon: 'chat',
     group: 'Lainnya',
     area: PanelArea.users,
-    badge: (admin) => admin.openTickets,
+    badge: (admin) => admin.tickets(TicketStatus.open).length,
   ),
   PanelPage(
     'aturan',

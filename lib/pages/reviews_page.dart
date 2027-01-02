@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../data/sample_details.dart';
+import '../state/app_state.dart';
 import '../models/review.dart';
 import '../models/studio.dart';
 import '../theme/app_theme.dart';
@@ -11,6 +11,7 @@ import '../widgets/app_page.dart';
 import '../widgets/choice_list.dart';
 import '../widgets/overlays.dart';
 import '../widgets/review_card.dart';
+import 'navigation.dart';
 
 class ReviewsPage extends StatefulWidget {
   const ReviewsPage(this.studio, {super.key});
@@ -33,19 +34,27 @@ class _ReviewsPageState extends State<ReviewsPage> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final app = context.app;
+    final studio = app.studio(widget.studio) ?? widget.studio;
+    final all = app.reviews(studio);
     final reviews = [
-      for (final review in SampleDetails.reviews)
+      for (final review in all ?? const <Review>[])
         if ((!_withPhoto || review.photos.isNotEmpty) &&
             (_stars == null || review.stars == _stars))
           review,
     ];
     return AppPage(
       title: 'Ulasan',
-      subtitle: widget.studio.title,
+      subtitle: studio.name,
       headerLine: true,
       padding: const EdgeInsets.symmetric(vertical: AppSpace.lg),
       spacing: AppSpace.lg,
-      empty: reviews.isEmpty
+      empty: all == null
+          ? LoadState(
+              app.errorOf('/studios/${studio.id}/ulasan'),
+              onRetry: app.touch,
+            )
+          : reviews.isEmpty
           ? const EmptyState(
               icon: 'star_outline',
               title: 'Belum ada ulasan',
@@ -55,7 +64,7 @@ class _ReviewsPageState extends State<ReviewsPage> {
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen),
-          child: _Summary(widget.studio),
+          child: _Summary(studio),
         ),
         HorizontalList(
           gap: AppSpace.sm,
@@ -91,13 +100,13 @@ class _ReviewsPageState extends State<ReviewsPage> {
                   const Divider(),
                   const SizedBox(height: AppSpace.lg),
                 ],
-                ReviewCard(review, room: widget.studio.room),
+                ReviewCard(review, now: app.now()),
                 // Balasan studio sudah punya jaraknya sendiri.
                 if (review.reply == null) const SizedBox(height: AppSpace.lg),
                 Align(
                   alignment: Alignment.centerRight,
                   child: InkWell(
-                    onTap: () => showReportSheet(context),
+                    onTap: () => context.reportReview(review),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 13),
                       child: Text(
@@ -126,7 +135,6 @@ class _Summary extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final caption = AppText.caption.copyWith(color: colors.textSecondary);
-    final spread = ratingSpread(studio.rating, studio.reviewCount);
     return AppCard(
       child: IntrinsicHeight(
         child: Row(
@@ -136,10 +144,10 @@ class _Summary extends StatelessWidget {
               spacing: AppSpace.xs,
               children: [
                 Text(
-                  '${studio.rating}',
+                  studio.ratingLabel,
                   style: AppText.display.copyWith(color: colors.textPrimary),
                 ),
-                StarRow(studio.rating.round(), size: 14),
+                StarRow((studio.rating ?? 0).round(), size: 14),
                 Text('${studio.reviewCount} ulasan', style: caption),
               ],
             ),
@@ -149,7 +157,7 @@ class _Summary extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 spacing: AppSpace.xs,
                 children: [
-                  for (final (index, count) in spread.indexed)
+                  for (final (index, count) in studio.ratingCounts.indexed)
                     Row(
                       spacing: AppSpace.sm,
                       children: [
@@ -159,7 +167,9 @@ class _Summary extends StatelessWidget {
                         ),
                         Expanded(
                           child: LinearProgressIndicator(
-                            value: count / studio.reviewCount,
+                            value: studio.reviewCount == 0
+                                ? 0
+                                : count / studio.reviewCount,
                             minHeight: 8,
                             color: colors.textPrimary,
                             backgroundColor: colors.surface,
@@ -186,11 +196,11 @@ class _Summary extends StatelessWidget {
   }
 }
 
-Future<void> showReportSheet(BuildContext context) async {
+Future<void> showReportSheet(BuildContext context, Review review) async {
   final sent = await showAppSheet<bool>(
     context,
     title: 'Laporkan ulasan',
-    child: const _ReportForm(),
+    child: _ReportForm(review),
   );
   if (sent == true && context.mounted) {
     context.toast('Laporan terkirim, makasih');
@@ -198,7 +208,9 @@ Future<void> showReportSheet(BuildContext context) async {
 }
 
 class _ReportForm extends StatefulWidget {
-  const _ReportForm();
+  const _ReportForm(this.review);
+
+  final Review review;
 
   @override
   State<_ReportForm> createState() => _ReportFormState();
@@ -229,10 +241,14 @@ class _ReportFormState extends State<_ReportForm> {
           selected: _reason,
           onChanged: (reason) => setState(() => _reason = reason),
         ),
-        // shortcut: laporannya belum dikirim ke mana-mana, sambungkan ke API.
         AppButton(
           'Kirim Laporan',
-          onPressed: () => Navigator.pop(context, true),
+          onPressed: () async {
+            final sent = await context.attempt(
+              () => context.app.reportReview(widget.review, _reason),
+            );
+            if (sent && context.mounted) Navigator.pop(context, true);
+          },
         ),
       ],
     );

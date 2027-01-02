@@ -1,9 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../data/sample_profile.dart';
 import '../models/dates.dart';
 import '../models/order.dart';
-import '../models/studio.dart';
+import '../models/review.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_button.dart';
@@ -21,24 +20,17 @@ class MyReviewsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = context.app;
-    final waiting = app.orders
-        .where((o) => o.status == OrderStatus.done && o.review == null)
+    final waiting = (app.orders ?? const <Order>[])
+        .where((o) => o.status == OrderStatus.done && !o.reviewed)
         .toList();
-    final List<PastReview> reviews = [
-      for (final order in app.orders)
-        if (order.review case final review?)
-          (
-            studio: order.studio,
-            date: order.start,
-            review: review,
-            hiddenReason: null,
-          ),
-      ...app.pastReviews,
-    ]..sort((a, b) => b.date.compareTo(a.date));
+    final loaded = app.myReviews;
+    final reviews = loaded ?? const <Review>[];
     return AppPage(
       title: 'Ulasan Saya',
       padding: AppPage.listPadding,
-      empty: waiting.isEmpty && reviews.isEmpty
+      empty: loaded == null
+          ? LoadState(app.errorOf('/ulasan'), onRetry: app.touch)
+          : waiting.isEmpty && reviews.isEmpty
           ? const EmptyState(
               icon: 'star_outline',
               title: 'Belum ada ulasan',
@@ -59,7 +51,11 @@ class MyReviewsPage extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: AppSpace.md,
                     children: [
-                      _studio(order.studio, order.start),
+                      _studio(
+                        order.studio.photo,
+                        order.studio.name,
+                        order.start,
+                      ),
                       AppButton(
                         'Tulis Ulasan',
                         onPressed: () => context.writeReview(order),
@@ -90,25 +86,25 @@ class MyReviewsPage extends StatelessWidget {
     style: AppText.subtitle.copyWith(color: context.colors.textPrimary),
   );
 
-  Widget _studio(Studio studio, DateTime date) => Row(
+  Widget _studio(String? photo, String name, DateTime date) => Row(
     spacing: AppSpace.md,
     children: [
-      PhotoThumb(studio.photo, size: 48),
-      Expanded(child: TitleText(studio.title, date.shortLabel)),
+      PhotoThumb(photo, size: 48),
+      Expanded(child: TitleText(name, date.shortLabel)),
     ],
   );
 
-  Widget _review(BuildContext context, PastReview item) {
+  Widget _review(BuildContext context, Review item) {
     final colors = context.colors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: AppSpace.sm,
       children: [
-        _studio(item.studio, item.date),
-        if (item.hiddenReason == null) StarRow(item.review.stars, size: 14),
-        if (item.review.text.isNotEmpty)
+        _studio(item.studioPhoto, item.studioName, item.session),
+        if (item.hiddenReason == null) StarRow(item.stars, size: 14),
+        if (item.text.isNotEmpty)
           Text(
-            item.review.text,
+            item.text,
             style: AppText.body.copyWith(color: colors.textPrimary),
           ),
         if (item.hiddenReason case final reason?) ...[

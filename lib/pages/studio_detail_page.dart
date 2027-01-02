@@ -1,8 +1,6 @@
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../data/sample_details.dart';
 import '../models/studio.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
@@ -12,8 +10,10 @@ import '../widgets/app_chip.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/app_page.dart';
 import '../widgets/overlays.dart';
+import '../widgets/photo.dart';
 import '../widgets/review_card.dart';
 import '../widgets/section_header.dart';
+import '../widgets/studio_map.dart';
 import 'equipment_page.dart';
 import 'map_page.dart';
 import 'navigation.dart';
@@ -30,7 +30,7 @@ class StudioDetailPage extends StatefulWidget {
 }
 
 class _StudioDetailPageState extends State<StudioDetailPage> {
-  Studio get studio => widget.studio;
+  late Studio studio;
   int _photo = 0;
 
   /// shortcut: tautannya belum bisa dibuka, ganti dengan domain web atau app
@@ -38,7 +38,7 @@ class _StudioDetailPageState extends State<StudioDetailPage> {
   void _share() {
     Clipboard.setData(
       ClipboardData(
-        text: Uri(scheme: 'senada', path: studio.title).toString(),
+        text: Uri(scheme: 'senada', path: studio.name).toString(),
       ),
     );
     context.toast('Tautan studio disalin');
@@ -46,7 +46,19 @@ class _StudioDetailPageState extends State<StudioDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final app = context.app;
+    final loaded = app.studio(widget.studio);
+    if (loaded == null) {
+      return AppPage(
+        title: 'Detail Studio',
+        empty: LoadState(app.studioError(widget.studio), onRetry: app.touch),
+        children: const [],
+      );
+    }
+    studio = loaded;
     if (studio.isClosed) return _ClosedStudio(studio);
+    final reviews = app.reviews(studio);
+    final gear = [for (final room in studio.rooms) ...room.gear];
     final colors = context.colors;
     final caption = AppText.caption.copyWith(color: colors.textSecondary);
     return Scaffold(
@@ -101,14 +113,16 @@ class _StudioDetailPageState extends State<StudioDetailPage> {
               _section(
                 'Tentang Studio',
                 Text(
-                  SampleDetails.about,
+                  studio.about,
                   style: AppText.body.copyWith(color: colors.textPrimary),
                 ),
               ),
               _divider,
               _section(
                 'Alat di ruangan',
-                _iconGrid(SampleDetails.highlights, 2),
+                _iconGrid([
+                  for (final item in gear.take(4)) (gearIcon(item), item.name),
+                ], 2),
                 spacing: AppSpace.lg,
                 onAction: () => context.push(EquipmentPage(studio)),
               ),
@@ -116,12 +130,17 @@ class _StudioDetailPageState extends State<StudioDetailPage> {
               _section(
                 'Fasilitas',
                 _iconGrid([
-                  for (final item in const [
-                    ('ac', 'AC'),
-                    ('wifi', 'Wi-Fi'),
-                    ('parking', 'Parkir'),
-                  ])
-                    if (studio.facilities.contains(item.$2)) item,
+                  for (final name in studio.facilities)
+                    (
+                      switch (name) {
+                        'AC' => 'ac',
+                        'Wi-Fi' => 'wifi',
+                        'Parkir' => 'parking',
+                        'Operator' => 'people',
+                        _ => 'check',
+                      },
+                      name,
+                    ),
                 ], 3),
                 spacing: AppSpace.lg,
               ),
@@ -131,22 +150,33 @@ class _StudioDetailPageState extends State<StudioDetailPage> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: AppSpace.sm,
-                  children: [
-                    for (final rule in SampleDetails.rules) BulletText(rule),
-                  ],
+                  children: [for (final rule in studio.rules) BulletText(rule)],
                 ),
               ),
               _divider,
               _section(
                 'Ulasan',
-                ReviewCard(SampleDetails.reviews.first, room: studio.room),
+                reviews == null || reviews.isEmpty
+                    ? Text(
+                        reviews == null
+                            ? 'Memuat ulasan…'
+                            : 'Belum ada ulasan.',
+                        style: caption,
+                      )
+                    : ReviewCard(reviews.first, now: app.now()),
                 spacing: AppSpace.lg,
-                onAction: _openReviews,
+                onAction: reviews == null || reviews.isEmpty
+                    ? null
+                    : _openReviews,
               ),
               _divider,
               _section(
                 'Lokasi',
-                _StudioMap(studio),
+                MapPreview(
+                  [studio],
+                  label: 'Peta lokasi ${studio.name}',
+                  onTap: () => context.push(MapPage(initial: studio)),
+                ),
                 action: 'Buka Peta',
                 showArrow: true,
                 onAction: () => context.push(MapPage(initial: studio)),
@@ -192,8 +222,8 @@ class _StudioDetailPageState extends State<StudioDetailPage> {
   }
 
   Widget _gallery(BuildContext context) {
-    final photos = SampleDetails.photos(studio.photo);
-    final saved = context.app.saved.contains(studio);
+    final photos = studio.photos;
+    final saved = context.app.isSaved(studio);
     return Column(
       spacing: AppSpace.md,
       children: [
@@ -211,7 +241,7 @@ class _StudioDetailPageState extends State<StudioDetailPage> {
                       child: GestureDetector(
                         onTap: () =>
                             showPhotoViewer(context, photos, initial: index),
-                        child: Image.asset(photo, fit: BoxFit.cover),
+                        child: Photo(photo),
                       ),
                     ),
                 ],
@@ -258,7 +288,7 @@ class _StudioDetailPageState extends State<StudioDetailPage> {
                     borderRadius: BorderRadius.circular(AppRadius.full),
                   ),
                   child: Text(
-                    '${_photo + 1} / ${photos.length}',
+                    '${photos.isEmpty ? 0 : _photo + 1} / ${photos.length}',
                     style: AppText.caption.copyWith(
                       color: AppColors.alwaysLight,
                     ),
@@ -290,7 +320,10 @@ class _StudioDetailPageState extends State<StudioDetailPage> {
           Row(
             children: [
               IgnorePointer(
-                child: AppChip(label: studio.categories.first, onTap: () {}),
+                child: AppChip(
+                  label: studio.categories.firstOrNull ?? 'Studio',
+                  onTap: () {},
+                ),
               ),
               Expanded(
                 child: Align(
@@ -305,7 +338,7 @@ class _StudioDetailPageState extends State<StudioDetailPage> {
                         children: [
                           AppIcon('star', color: colors.textPrimary, size: 14),
                           Text(
-                            '${studio.rating}',
+                            studio.ratingLabel,
                             style: AppText.label.copyWith(
                               color: colors.textPrimary,
                             ),
@@ -332,7 +365,7 @@ class _StudioDetailPageState extends State<StudioDetailPage> {
           Semantics(
             header: true,
             child: Text(
-              studio.title,
+              studio.name,
               style: AppText.display.copyWith(color: colors.textPrimary),
             ),
           ),
@@ -348,7 +381,7 @@ class _StudioDetailPageState extends State<StudioDetailPage> {
                   AppIcon('location', color: colors.textPrimary, size: 16),
                   Expanded(
                     child: Text(
-                      '${studio.location} · ${studio.distanceLabel}',
+                      [studio.location, ?studio.distanceLabel].join(' · '),
                       style: caption.copyWith(color: colors.textPrimary),
                     ),
                   ),
@@ -373,11 +406,23 @@ class _StudioDetailPageState extends State<StudioDetailPage> {
         Text(value, style: AppText.label.copyWith(color: colors.textPrimary)),
       ],
     );
+    final cheapest = studio.rooms
+        .where((room) => room.pricePerHour == studio.pricePerHour)
+        .firstOrNull;
+    final open =
+        studio.openHours[switch (context.app.now().weekday) {
+          DateTime.friday => 'jumat',
+          DateTime.saturday || DateTime.sunday => 'akhirPekan',
+          _ => 'seninKamis',
+        }];
     final items = [
       stat('Kapasitas', studio.capacityLabel),
-      stat('Ukuran', SampleDetails.size),
-      stat('Jam Buka', SampleDetails.openHours),
-      stat('Room kosong', SampleDetails.freeRooms),
+      stat('Ukuran', cheapest?.size ?? '-'),
+      stat(
+        'Jam Buka',
+        open == null ? '-' : '${hourLabel(open.$1)}–${hourLabel(open.$2)}',
+      ),
+      stat('Room kosong', '${studio.freeRooms} dari ${studio.rooms.length}'),
     ];
     // Di layar sempit atau teks besar, barisnya bisa digeser.
     return LayoutBuilder(
@@ -466,76 +511,6 @@ class BulletText extends StatelessWidget {
   }
 }
 
-/// Ilustrasi peta dari design, sama untuk semua studio.
-class _StudioMap extends StatelessWidget {
-  const _StudioMap(this.studio);
-
-  final Studio studio;
-
-  static const _places = [
-    ('Tanjung Duren', Offset(20, 20)),
-    ('Jl. S. Parman', Offset(100, 62)),
-    ('Grogol', Offset(290, 24)),
-    ('Palmerah', Offset(286, 140)),
-    ('Kemanggisan', Offset(84, 186)),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final caption = AppText.caption.copyWith(color: colors.textSecondary);
-    SvgPicture roads(String name, Color color) => SvgPicture.asset(
-      'assets/images/map/$name.svg',
-      colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
-    );
-    return Semantics(
-      label: 'Peta lokasi ${studio.name}',
-      excludeSemantics: true,
-      child: FittedBox(
-        child: MediaQuery.withNoTextScaling(
-          child: Container(
-            width: 350,
-            height: 252,
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppRadius.card),
-            ),
-            foregroundDecoration: BoxDecoration(
-              border: Border.all(color: colors.border),
-              borderRadius: BorderRadius.circular(AppRadius.card),
-            ),
-            child: Stack(
-              children: [
-                roads('detail_streets', colors.border),
-                roads('detail_main_roads', colors.textSecondary),
-                for (final (name, at) in _places)
-                  Positioned(
-                    left: at.dx,
-                    top: at.dy,
-                    child: Text(name, style: caption),
-                  ),
-                Positioned(
-                  left: 96,
-                  top: 142,
-                  child: Row(
-                    children: [
-                      AppIcon('pin', color: colors.textPrimary),
-                      Text(
-                        studio.name,
-                        style: caption.copyWith(color: colors.textPrimary),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _ClosedStudio extends StatelessWidget {
   const _ClosedStudio(this.studio);
 
@@ -551,18 +526,13 @@ class _ClosedStudio extends StatelessWidget {
       children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(AppRadius.card),
-          child: Image.asset(
-            studio.photo,
-            height: 200,
-            fit: BoxFit.cover,
-            excludeFromSemantics: true,
-          ),
+          child: Photo(studio.photo, height: 200),
         ),
         InfoBox(
           iconColor: colors.accentText,
           title: 'Sedang tidak tersedia',
           text:
-              '${studio.closedReason} sampai ${studio.closedUntil}. '
+              '${studio.closedReason ?? 'Studionya lagi tutup'}. '
               'Belum bisa dipesan dulu.',
         ),
         Column(
@@ -570,22 +540,22 @@ class _ClosedStudio extends StatelessWidget {
           spacing: AppSpace.xs,
           children: [
             Text(
-              studio.title,
+              studio.name,
               style: AppText.title.copyWith(color: colors.textPrimary),
             ),
             Text(
-              '${studio.location} · ${studio.distanceLabel}',
+              [studio.location, ?studio.distanceLabel].join(' · '),
               style: caption,
             ),
             Text(
-              '${studio.rating} (${studio.reviewCount} ulasan) · '
+              '${studio.ratingLabel} (${studio.reviewCount} ulasan) · '
               '${studio.priceLabel}/jam',
               style: caption,
             ),
           ],
         ),
         Text(
-          'Booking yang sudah dibayar sebelum renovasi tetap diurus tim Senada.',
+          'Booking yang sudah dibayar tetap diurus tim Senada.',
           style: AppText.body.copyWith(color: colors.textSecondary),
         ),
       ],

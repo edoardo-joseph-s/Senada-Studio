@@ -1,86 +1,75 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:senada_studio/admin/admin_state.dart';
-import 'package:senada_studio/admin/data/panel_accounts.dart';
 
-import 'admin_helpers.dart';
+import 'fake_panel.dart';
 
 void main() {
-  Future<void> fillSignIn(
-    WidgetTester tester,
-    String email,
-    String password,
-  ) async {
-    await tester.enterText(find.byType(TextField).first, email);
+  Future<void> fillSignIn(WidgetTester tester, String password) async {
+    await tester.enterText(find.byType(TextField).first, 'ayu@senada.example');
     await tester.enterText(find.byType(TextField).last, password);
     await tester.pump();
-    await tester.tap(find.text('Masuk'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.text('Masuk'));
   }
 
-  testWidgets('masuk butuh kata sandi lalu kode yang benar', (tester) async {
-    final admin = await pumpPanel(tester);
-    await fillSignIn(tester, 'ayu@senada.example', 'salah');
-    expect(find.textContaining('Sisa 4 percobaan'), findsOneWidget);
+  testWidgets('masuk lalu panelnya mengikuti peran dari server', (
+    tester,
+  ) async {
+    final panel = FakePanel()..role = PanelRole.admin;
+    await pumpPanel(tester, server: panel);
+    await fillSignIn(tester, 'salah');
+    expect(find.text('Email atau kata sandi salah.'), findsOneWidget);
+    expect(panel.state.account, isNull);
 
-    await fillSignIn(tester, 'ayu@senada.example', temporaryPassword);
-    expect(find.text('Masukkan kode'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), '000000');
-    await tester.pump();
-    await tester.tap(find.text('Verifikasi'));
-    await tester.pump();
-    expect(find.textContaining('Kode salah'), findsOneWidget);
-    expect(admin.account, isNull);
-
-    // Enter langsung setelah mengetik, sebelum layarnya diperbarui.
-    await tester.enterText(find.byType(TextField), temporaryCode);
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pumpAndSettle();
-    expect(admin.account?.role, PanelRole.admin);
+    await fillSignIn(tester, 'benar');
+    expect(panel.state.account?.role, PanelRole.admin);
     expect(find.text('Ringkasan'), findsWidgets);
+
+    // Perannya diganti admin lain saat panelnya terbuka.
+    panel.role = PanelRole.partner;
+    panel.state.touch({'staf'});
+    await settle(tester);
+    expect(panel.state.account?.role, PanelRole.partner);
+    await tap(tester, find.text('Refund'));
+    expect(find.text('Peranmu nggak bisa membuka halaman ini'), findsOneWidget);
   });
 
   testWidgets('akun penyewa ditolak', (tester) async {
-    final admin = await pumpPanel(tester);
-    await fillSignIn(tester, 'raka@email.example', temporaryPassword);
+    final panel = await pumpPanel(tester);
+    await fillSignIn(tester, 'benar');
     expect(find.text('Akun ini nggak punya akses ke panel'), findsOneWidget);
-    expect(admin.account, isNull);
+    expect(panel.state.account, isNull);
+    await tap(tester, find.text('Pakai Akun Lain'));
+    expect(find.text('Masuk ke panel'), findsOneWidget);
   });
 
-  testWidgets('undangan: kata sandi dicek, lalu masuk dengan perannya', (
-    tester,
-  ) async {
-    final admin = await pumpPanel(tester);
-    await tester.tap(find.text('Punya undangan?'));
-    await tester.pumpAndSettle();
-    final fields = find.byType(TextField);
-    await tester.enterText(fields.at(1), 'pendek');
-    await tester.enterText(fields.at(2), 'pendek');
-    await tester.tap(find.text('Terima Undangan'));
-    await tester.pumpAndSettle();
-    expect(find.text('Gabung ke Tim Senada'), findsOneWidget);
-
-    await tester.enterText(fields.at(1), 'panjang12345');
-    await tester.enterText(fields.at(2), 'panjang12345');
-    await tester.tap(find.text('Terima Undangan'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), temporaryCode);
+  testWidgets('lupa kata sandi mengirim tautan', (tester) async {
+    final panel = await pumpPanel(tester);
+    await tap(tester, find.text('Lupa kata sandi?'));
+    await tester.enterText(find.byType(TextField), 'ayu@senada.example');
     await tester.pump();
-    await tester.tap(find.text('Aktifkan dan Masuk'));
-    await tester.pumpAndSettle();
-    expect(admin.account?.role, PanelRole.support);
+    await tap(tester, find.text('Kirim Tautan'));
+    expect(panel.login.sentTo, ['ayu@senada.example']);
+    expect(find.text('Cek email kamu'), findsOneWidget);
   });
 
-  test('terkunci setelah 5 kali salah sampai kata sandi diganti', () {
-    final admin = AdminState();
-    const email = 'ayu@senada.example';
-    for (var i = 0; i < 5; i++) {
-      admin.checkPassword(email, 'salah');
-    }
-    expect(admin.checkPassword(email, temporaryPassword), SignInResult.locked);
-    admin.setPassword(email, 'KataSandi2027');
-    expect(admin.checkPassword(email, temporaryPassword), SignInResult.wrong);
-    expect(admin.checkPassword(email, 'KataSandi2027'), SignInResult.ok);
+  testWidgets('keluar lewat menu profil', (tester) async {
+    final panel = await pumpPanel(tester, role: PanelRole.owner);
+    await tap(tester, find.text('AL'));
+    await tap(tester, find.text('Keluar'));
+    await tap(tester, find.text('Ya, Keluar'));
+    expect(tester.takeException(), isNull);
+    expect(panel.login.email, isNull);
+    expect(find.text('Masuk ke panel'), findsOneWidget);
+  });
+
+  testWidgets('server putus bisa dicoba lagi', (tester) async {
+    final panel = FakePanel(PanelRole.admin)..offline = true;
+    await pumpPanel(tester, server: panel);
+    expect(find.textContaining('koneksi'), findsOneWidget);
+    panel.offline = false;
+    await tap(tester, find.text('Coba Lagi'));
+    expect(find.text('Ringkasan'), findsWidgets);
   });
 
   test('hak akses sesuai tabel peran', () {

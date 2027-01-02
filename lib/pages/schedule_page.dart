@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/api.dart';
 import '../models/dates.dart';
 import '../models/order.dart';
 import '../models/studio.dart';
@@ -28,15 +29,10 @@ class SchedulePage extends StatefulWidget {
 }
 
 class _SchedulePageState extends State<SchedulePage> {
-  /// Di data contoh, Room 3 selalu penuh.
-  static const _rooms = {'Room 1': true, 'Room 2': true, 'Room 3': false};
-
   final _note = TextEditingController();
-  String _room = 'Room 1';
+  String? _roomId;
   DateTime? _date;
   int? _hour;
-
-  Studio get studio => widget.studio;
 
   @override
   void dispose() {
@@ -44,72 +40,125 @@ class _SchedulePageState extends State<SchedulePage> {
     super.dispose();
   }
 
-  DateTime? get _start => _date == null || _hour == null
-      ? null
-      : _date!.add(Duration(hours: _hour!));
-
-  Future<void> _confirm() async {
+  Future<void> _confirm(
+    Studio studio,
+    Room room,
+    Pricing pricing,
+    DateTime start,
+  ) async {
     final app = context.app;
     if (app.unpaidOrder != null) {
       context.openOrders(message: 'Selesaikan tagihan ini dulu');
       return;
     }
-    final start = _start!;
+    final rules = app.rules!;
+    final time = timeRangeOf(start, pricing.hours);
     final confirmed = await showAppDialog(
       context,
       title: 'Lanjut ke Pembayaran?',
       message:
-          'Kode QR cuma berlaku 5 menit. Pastikan jadwal kamu sudah benar.',
+          'Batas bayarnya ${rules.payMinutes} menit. Pastikan jadwal '
+          'kamu sudah benar.',
       cancel: 'Cek Lagi',
-      confirm: 'Ya, Buat Kode QR',
+      confirm: 'Ya, Bayar',
       content: _ConfirmDetails(
-        studio: studio,
-        room: _room,
-        start: start,
-        sameDay: start.dateOnly == app.now().dateOnly,
+        rows: [
+          ('Tanggal', start.shortLabel),
+          ('Waktu', '$time (${pricing.hours} jam)'),
+          ('Ruangan', '${room.type} · ${room.name}'),
+        ],
+        total: pricing.total,
+        // Sudah lewat batas ubah jadwal, jadi tidak bisa diapa-apakan lagi.
+        isFinal:
+            !rules.sameDayRefund &&
+            start.dateOnly
+                .addDays(-rules.changeDays)
+                .isBefore(app.now().dateOnly),
       ),
     );
     if (!confirmed || !mounted) return;
-    try {
-      final order = app.createOrder(studio, _room, start, _note.text.trim());
-      context.openPayment(order);
-    } on BookingError catch (error) {
-      if (!mounted) return;
-      switch (error) {
-        case BookingError.slotTaken:
-          await showAppDialog(
-            context,
-            title: 'Slot ini baru saja terisi',
-            message:
-                'Ada yang lebih dulu memesan jam ${timeRangeFrom(start)}. Kamu '
-                'belum dikenai biaya. Pilih jam lain, ya.',
-            confirm: 'Pilih Jam Lain',
-          );
-          if (mounted) setState(() => _hour = null);
-        case BookingError.blocked:
-          final write = await showAppDialog(
-            context,
-            title: 'Akunmu lagi diblokir',
-            message:
-                'Alasannya: promosi berulang di ulasan. Kalau menurutmu keliru, '
-                'kirim pesan ke tim Senada.',
-            cancel: 'Tutup',
-            confirm: 'Kirim Pesan',
-          );
-          if (write && mounted) context.openSupport();
+    Order? order;
+    ApiError? rejected;
+    await context.attempt(() async {
+      try {
+        order = await app.createOrder(studio, room, start, _note.text.trim());
+      } on ApiError catch (error) {
+        if (error.data.isEmpty) rethrow;
+        rejected = error;
+      }
+    });
+    if (!mounted) return;
+    if (order != null) return context.openPayment(order!);
+    final data = rejected?.data ?? const {};
+    if (data['slotTerisi'] == true) {
+      await showAppDialog(
+        context,
+        title: 'Slot ini baru saja terisi',
+        message:
+            'Ada yang lebih dulu memesan jam $time. Kamu belum dikenai biaya. '
+            'Pilih jam lain, ya.',
+        confirm: 'Pilih Jam Lain',
+      );
+      if (mounted) setState(() => _hour = null);
+      app.touch({'slots'});
+    } else if (data['diblokir'] == true) {
+      await context.showBlocked('${data['alasan']}');
+    } else if (data['kode'] != null) {
+      context.openOrders(message: 'Selesaikan tagihan ini dulu');
+    } else if (rejected != null) {
+      context.toast(rejected!.message, icon: 'info');
+    }
+  }
+
+  /// Tanggal terdekat yang masih punya sesi kosong. Diperiksa satu per satu
+  /// sampai ketemu.
+  DateTime _firstFree(Studio studio, DateTime today, DateTime last) {
+    for (var date = today; !date.isAfter(last); date = date.addDays(1)) {
+      final day = context.app.schedule(studio, date);
+      if (day == null || studio.rooms.any((room) => !day.isFull(room.id))) {
+        return date;
       }
     }
+    return today;
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final app = context.app;
+    final studio = app.studio(widget.studio);
+    final rules = app.rules;
+    if (studio == null || rules == null || studio.rooms.isEmpty) {
+      return AppPage(
+        title: 'Pilih Jadwal',
+        empty: studio != null && rules != null
+            ? const EmptyState(
+                icon: 'calendar',
+                title: 'Belum ada room',
+                message: 'Studio ini belum membuka room buat dipesan.',
+              )
+            : LoadState(
+                app.studioError(widget.studio) ?? app.errorOf('/konten/aturan'),
+                onRetry: app.touch,
+              ),
+        children: const [],
+      );
+    }
     final today = app.now().dateOnly;
-    final last = today.addDays(maxDaysAhead);
-    final date = _date ??= firstFreeDate(app, studio, _room, today, last);
-    final start = _start;
-    final pricing = Pricing(studio.pricePerHour);
+    final last = today.addDays(rules.maxDaysAhead);
+    final date = _date ?? _firstFree(studio, today, last);
+    final day = app.schedule(studio, date);
+    final rooms = studio.rooms;
+    final room =
+        rooms.where((r) => r.id == _roomId).firstOrNull ??
+        rooms.where((r) => day != null && !day.isFull(r.id)).firstOrNull ??
+        rooms.first;
+    // Jam yang dipilih bisa keburu diambil orang selama halaman ini terbuka.
+    final hour = _hour != null && day?.sessionStart(room.id, _hour!) == _hour
+        ? _hour
+        : null;
+    final start = hour == null ? null : date.add(Duration(hours: hour));
+    final pricing = rules.priceOf(room.pricePerHour);
     return AppPage(
       title: 'Pilih Jadwal',
       padding: const EdgeInsets.only(top: AppSpace.sm, bottom: AppSpace.xl),
@@ -136,14 +185,19 @@ class _SchedulePageState extends State<SchedulePage> {
           AppButton(
             'Lanjut',
             padding: AppSpace.xl,
-            onPressed: start == null ? null : _confirm,
+            onPressed: start == null
+                ? null
+                : () => _confirm(studio, room, pricing, start),
           ),
         ],
       ),
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen),
-          child: StudioSummary(studio, detail: '${studio.priceLabel} / jam'),
+          child: StudioSummary(
+            studio,
+            detail: '${rupiah(room.pricePerHour)} / jam',
+          ),
         ),
         CalendarPicker(
           selected: date,
@@ -162,27 +216,31 @@ class _SchedulePageState extends State<SchedulePage> {
             HorizontalList(
               gap: AppSpace.sm,
               children: [
-                for (final MapEntry(key: room, value: open) in _rooms.entries)
+                for (final option in rooms)
                   AppChip(
-                    label: room,
-                    selected: room == _room,
-                    onTap: open
-                        ? () => setState(() {
-                            _room = room;
+                    label: option.name,
+                    selected: option.id == room.id,
+                    onTap: day?.isFull(option.id) ?? false
+                        ? null
+                        : () => setState(() {
+                            _roomId = option.id;
                             _hour = null;
-                          })
-                        : null,
+                          }),
                   ),
               ],
             ),
           ],
         ),
         SlotPicker(
-          studio: studio,
-          room: _room,
-          date: date,
-          start: _hour,
-          onChanged: (hour) => setState(() => _hour = hour),
+          day: day,
+          error: app.scheduleError(studio, date),
+          roomId: room.id,
+          start: hour,
+          onChanged: (hour) => setState(() {
+            _date = date;
+            _roomId = room.id;
+            _hour = hour;
+          }),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen),
@@ -205,8 +263,12 @@ class _SchedulePageState extends State<SchedulePage> {
               children: [
                 RowsCard('Ringkasan Jadwal', [
                   ('Tanggal', start.longLabel),
-                  ('Ruangan', '${studio.room} · $_room'),
-                  ('Waktu', '${timeRangeFrom(start)} ($sessionHours jam)'),
+                  ('Ruangan', '${room.type} · ${room.name}'),
+                  (
+                    'Waktu',
+                    '${timeRangeOf(start, pricing.hours)} '
+                        '(${pricing.hours} jam)',
+                  ),
                 ]),
                 PriceCard(pricing),
               ],
@@ -219,16 +281,14 @@ class _SchedulePageState extends State<SchedulePage> {
 
 class _ConfirmDetails extends StatelessWidget {
   const _ConfirmDetails({
-    required this.studio,
-    required this.room,
-    required this.start,
-    required this.sameDay,
+    required this.rows,
+    required this.total,
+    required this.isFinal,
   });
 
-  final Studio studio;
-  final String room;
-  final DateTime start;
-  final bool sameDay;
+  final List<(String, String)> rows;
+  final int total;
+  final bool isFinal;
 
   @override
   Widget build(BuildContext context) {
@@ -237,25 +297,18 @@ class _ConfirmDetails extends StatelessWidget {
       spacing: AppSpace.screen,
       children: [
         DialogRows(
-          rows: [
-            ('Tanggal', start.shortLabel),
-            ('Waktu', '${timeRangeFrom(start)} ($sessionHours jam)'),
-            ('Ruangan', '${studio.room} · $room'),
-          ],
-          total: (
-            'Total Pembayaran',
-            rupiah(Pricing(studio.pricePerHour).total),
-          ),
+          rows: rows,
+          total: ('Total Pembayaran', rupiah(total)),
           totalColor: colors.accentText,
         ),
-        if (sameDay)
+        if (isFinal)
           Row(
             spacing: AppSpace.md,
             children: [
               AppIcon('info', color: colors.textPrimary, size: 20),
               Expanded(
                 child: Text(
-                  'Sesinya hari ini, jadi booking ini nggak bisa diubah, '
+                  'Sesinya sudah dekat, jadi booking ini nggak bisa diubah, '
                   'dibatalkan, atau di-refund.',
                   style: AppText.caption.copyWith(color: colors.textPrimary),
                 ),
@@ -288,7 +341,7 @@ class StudioSummary extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  studio.title,
+                  studio.name,
                   style: AppText.subtitle.copyWith(color: colors.textPrimary),
                 ),
                 Text(

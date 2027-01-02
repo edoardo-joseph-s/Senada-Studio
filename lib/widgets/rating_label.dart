@@ -19,10 +19,10 @@ class RatingLabel extends StatelessWidget {
       children: [
         AppIcon('star', color: colors.textPrimary, size: 14),
         Text(
-          '${studio.rating}',
+          studio.ratingLabel,
           style: AppText.label.copyWith(color: colors.textPrimary),
         ),
-        if (showCount)
+        if (showCount && studio.reviewCount > 0)
           Text(
             '(${studio.reviewCount})',
             style: AppText.caption.copyWith(color: colors.textSecondary),

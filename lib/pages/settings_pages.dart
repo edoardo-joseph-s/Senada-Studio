@@ -13,16 +13,25 @@ class NotificationSettingsPage extends StatelessWidget {
 
   static const _groups = {
     'Booking': [
-      ('Pengingat jadwal', 'Dikirim sebelum sesi kamu mulai'),
-      ('Status pembayaran', 'Batas bayar dan pembayaran berhasil'),
+      ('pengingat', 'Pengingat jadwal', 'Dikirim sebelum sesi kamu mulai'),
       (
+        'pembayaran',
+        'Status pembayaran',
+        'Batas bayar dan pembayaran berhasil',
+      ),
+      (
+        'perubahan',
         'Perubahan dan refund',
         'Jadwal diubah, pesanan batal, dan dana kembali',
       ),
     ],
     'Lainnya': [
-      ('Pengingat ulasan', 'Ajakan kasih ulasan setelah sesi selesai'),
-      ('Promo', 'Diskon dan penawaran studio'),
+      (
+        'ulasan',
+        'Pengingat ulasan',
+        'Ajakan kasih ulasan setelah sesi selesai',
+      ),
+      ('promo', 'Promo', 'Diskon dan penawaran studio'),
     ],
   };
 
@@ -35,12 +44,16 @@ class NotificationSettingsPage extends StatelessWidget {
       children: [
         for (final MapEntry(key: title, value: settings) in _groups.entries)
           SettingsGroup(title, [
-            for (final (name, text) in settings)
+            for (final (kind, name, text) in settings)
               SwitchRow(
                 title: name,
                 text: text,
-                value: !app.mutedNotifications.contains(name),
-                onChanged: (_) => app.toggleNotification(name),
+                value: app.notifies(kind),
+                onChanged: (value) => context.attempt(
+                  () => app.updateProfile({
+                    'notif': {kind: value},
+                  }),
+                ),
               ),
           ]),
       ],
@@ -48,9 +61,25 @@ class NotificationSettingsPage extends StatelessWidget {
   }
 }
 
-/// Yang mengubah cara masuk belum dibuat, ikut halaman autentikasi.
+/// shortcut: masuk dengan Google belum ada, perlu dinyalakan di Firebase.
 class SecurityPage extends StatelessWidget {
   const SecurityPage({super.key});
+
+  Future<void> _changePassword(BuildContext context) async {
+    final app = context.app;
+    final confirmed = await showAppDialog(
+      context,
+      title: 'Ubah kata sandi?',
+      message: 'Kami kirim tautannya ke ${app.email}.',
+      cancel: 'Batal',
+      confirm: 'Kirim Tautan',
+    );
+    if (!confirmed || !context.mounted) return;
+    if (await context.attempt(() => app.login.sendPasswordReset(app.email)) &&
+        context.mounted) {
+      context.toast('Tautan terkirim, cek email kamu');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -80,7 +109,7 @@ class SecurityPage extends StatelessWidget {
           MenuRow(
             icon: 'lock',
             label: 'Ubah Kata Sandi',
-            onTap: () => context.comingSoon('Ubah Kata Sandi'),
+            onTap: () => _changePassword(context),
           ),
         ]),
       ],

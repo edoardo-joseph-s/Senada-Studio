@@ -1,92 +1,200 @@
-/// Satu ruangan studio seperti yang tampil di kartu dan daftar.
+typedef Gear = ({
+  String name,
+  String brand,
+  int count,
+  String category,
+  bool inService,
+});
+
+/// Ruangan yang bisa dipesan, mis. `Room 1`.
+class Room {
+  Room.fromJson(Map<String, dynamic> json)
+    : id = json['id'],
+      name = json['nama'],
+      type = '${json['tipe']} Room',
+      size = json['ukuran'],
+      capacity = json['kapasitas'],
+      pricePerHour = json['harga'],
+      gear = [
+        for (final item in json['alat'] ?? [])
+          (
+            name: item['nama'],
+            brand: item['merek'],
+            count: item['jumlah'],
+            category: item['kategori'],
+            inService: item['kondisi'] == 'servis',
+          ),
+      ];
+
+  final String id;
+  final String name;
+
+  /// Mis. `Deluxe Room`.
+  final String type;
+  final String size;
+  final int capacity;
+  final int pricePerHour;
+  final List<Gear> gear;
+}
+
+/// Studio dari kartu, halaman detail, atau yang tercatat di pesanan.
 class Studio {
   const Studio({
+    required this.id,
     required this.name,
-    required this.room,
-    required this.area,
-    required this.distanceKm,
-    required this.pricePerHour,
-    required this.rating,
-    required this.photo,
-    this.city = 'Jakarta Barat',
-    this.branchName,
+    this.area = '',
+    this.city = '',
+    this.address = '',
+    this.photos = const [],
+    this.room = '',
+    this.distanceKm,
+    this.pricePerHour = 0,
+    this.rating,
+    this.ratingCounts = const [],
     this.reviewCount = 0,
-    this.minCapacity,
+    this.minCapacity = 0,
     this.capacity = 0,
-    this.highlight,
     this.slots = const [],
-    this.address = 'Jl. Kemanggisan Raya No. 45, Palmerah, Jakarta Barat',
     this.manager,
-    this.closedUntil,
     this.closedReason,
-    this.categories = const {'Rehearsal'},
-    this.facilities = const {'AC', 'Wi-Fi', 'Parkir'},
+    this.isClosed = false,
+    this.categories = const {},
+    this.facilities = const {},
+    this.lat,
+    this.lng,
+    this.about = '',
+    this.rules = const [],
+    this.openHours = const {},
+    this.rooms = const [],
+    this.freeRooms = 0,
   });
 
+  /// Kartu di daftar studio.
+  factory Studio.card(Map<String, dynamic> json) => Studio(
+    id: json['id'],
+    name: json['nama'],
+    area: json['area'],
+    city: json['kota'],
+    photos: [?json['foto']],
+    room: '${json['tipe']} Room',
+    distanceKm: (json['jarakKm'] as num?)?.toDouble(),
+    pricePerHour: json['hargaMulai'],
+    rating: (json['rating']['rata'] as num?)?.toDouble(),
+    reviewCount: json['rating']['jumlah'],
+    minCapacity: json['kapasitasMin'],
+    capacity: json['kapasitas'],
+    slots: [for (final hour in json['jamKosong']) hourLabel(hour)],
+    isClosed: !json['aktif'],
+    closedReason: json['alasanNonaktif'],
+    categories: {...json['kategori']},
+    facilities: {...json['fasilitas']},
+    lat: (json['lat'] as num?)?.toDouble(),
+    lng: (json['lng'] as num?)?.toDouble(),
+  );
+
+  /// Isi lengkap untuk Detail Studio. Jaraknya cuma ada di [card].
+  factory Studio.detail(Map<String, dynamic> json, {Studio? card}) {
+    final rooms = [for (final room in json['rooms']) Room.fromJson(room)];
+    final cheapest = rooms.isEmpty
+        ? null
+        : rooms.reduce((a, b) => b.pricePerHour < a.pricePerHour ? b : a);
+    final sizes = [for (final room in rooms) room.capacity]..sort();
+    final counts = json['rating']['perBintang'] as Map;
+    return Studio(
+      id: json['id'],
+      name: json['nama'],
+      area: json['area'],
+      city: json['kota'],
+      address: json['alamat'],
+      photos: [...json['foto']],
+      room: cheapest?.type ?? '',
+      distanceKm: card?.distanceKm,
+      pricePerHour: cheapest?.pricePerHour ?? 0,
+      rating: (json['rating']['rata'] as num?)?.toDouble(),
+      reviewCount: json['rating']['jumlah'],
+      ratingCounts: [for (var star = 5; star > 0; star--) counts['$star'] ?? 0],
+      minCapacity: sizes.firstOrNull ?? 0,
+      capacity: sizes.lastOrNull ?? 0,
+      slots: card?.slots ?? const [],
+      manager: json['pengelola'],
+      isClosed: !json['aktif'],
+      closedReason: json['alasanNonaktif'],
+      categories: {...json['kategori']},
+      facilities: {...json['fasilitas']},
+      lat: (json['lat'] as num?)?.toDouble(),
+      lng: (json['lng'] as num?)?.toDouble(),
+      about: json['tentang'],
+      rules: [...json['aturanStudio']],
+      openHours: {
+        for (final MapEntry(:key, :value) in (json['jamBuka'] as Map).entries)
+          key: (value[0], value[1]),
+      },
+      rooms: rooms,
+      freeRooms: json['roomKosong'],
+    );
+  }
+
+  final String id;
   final String name;
+
+  /// Jenis ruangan termurah, mis. `Deluxe Room`.
   final String room;
   final String area;
   final String city;
+  final String address;
 
-  /// Nama lengkap kalau studionya punya cabang, mis. `Akustika Space Kemanggisan`.
-  final String? branchName;
-  final double distanceKm;
+  /// `null` selama lokasi pengguna belum diizinkan.
+  final double? distanceKm;
   final int pricePerHour;
-  final double rating;
-  final String photo;
-  final int reviewCount;
-  final int? minCapacity;
-  final int capacity;
 
-  /// Kelebihan yang tampil di kartu Favorit, mis. `Drum Set`.
-  final String? highlight;
+  /// `null` kalau belum ada ulasan.
+  final double? rating;
+  final int reviewCount;
+
+  /// Jumlah ulasan dari bintang 5 ke 1.
+  final List<int> ratingCounts;
+  final List<String> photos;
+  final int minCapacity;
+  final int capacity;
   final Set<String> categories;
   final Set<String> facilities;
-
-  final String address;
   final String? manager;
-
-  /// Terisi kalau studionya sedang tutup, mis. `15 Jan 2027`.
-  final String? closedUntil;
+  final bool isClosed;
   final String? closedReason;
+  final double? lat;
+  final double? lng;
+  final String about;
+  final List<String> rules;
 
-  /// Jam kosong hari ini, mis. `19:00`.
+  /// Jam buka dan tutup untuk `seninKamis`, `jumat`, dan `akhirPekan`.
+  final Map<String, (int, int)> openHours;
+  final List<Room> rooms;
+  final int freeRooms;
+
+  /// Jam mulai yang masih kosong hari ini, mis. `19:00`.
   final List<String> slots;
 
-  String get title => '${branchName ?? name} – $room';
-
-  /// Ruangan lain di studio yang sama.
-  Studio withRoom(String room, int pricePerHour) => Studio(
-    name: name,
-    branchName: branchName,
-    room: room,
-    area: area,
-    city: city,
-    distanceKm: distanceKm,
-    pricePerHour: pricePerHour,
-    rating: rating,
-    reviewCount: reviewCount,
-    minCapacity: minCapacity,
-    capacity: capacity,
-    photo: photo,
-    highlight: highlight,
-    slots: slots,
-    categories: categories,
-    facilities: facilities,
-    address: address,
-    manager: manager,
-  );
-
-  bool get isClosed => closedUntil != null;
+  String? get photo => photos.firstOrNull;
   String get location => '$area, $city';
-  String get distanceLabel => '$distanceKm km';
+  String? get distanceLabel => distanceKm == null ? null : '$distanceKm km';
+  String get ratingLabel => rating == null ? 'Baru' : '$rating';
   String get priceLabel => rupiah(pricePerHour);
   String get capacityLabel =>
-      '${minCapacity == null ? '' : '$minCapacity–'}$capacity orang';
+      '${minCapacity == capacity ? '' : '$minCapacity–'}$capacity orang';
 
   /// `120000` -> `Rp120 rb`, untuk pin peta.
   String get shortPriceLabel => 'Rp${pricePerHour ~/ 1000} rb';
+
+  /// Data studio yang sama bisa dimuat berkali-kali.
+  @override
+  bool operator ==(Object other) => other is Studio && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
 }
+
+/// `9` -> `09:00`
+String hourLabel(int hour) => '${'$hour'.padLeft(2, '0')}:00';
 
 /// `120000` -> `Rp120.000`
 String rupiah(int amount) {

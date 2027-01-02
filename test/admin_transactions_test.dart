@@ -2,108 +2,106 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:senada_studio/admin/admin_state.dart';
 import 'package:senada_studio/admin/csv.dart';
-import 'package:senada_studio/admin/data/panel_accounts.dart';
-import 'package:senada_studio/admin/data/panel_bookings.dart';
-import 'package:senada_studio/models/order.dart';
 
-import 'admin_helpers.dart';
+import 'fake_panel.dart';
 
 void main() {
-  Future<void> tap(WidgetTester tester, Finder finder) async {
-    await tester.ensureVisible(finder);
-    await tester.tap(finder);
-    await tester.pumpAndSettle();
-  }
-
   testWidgets('batal booking berbayar mengembalikan biaya kalau salah studio', (
     tester,
   ) async {
-    final admin = await pumpPanel(
+    final panel = await pumpPanel(
       tester,
       role: PanelRole.admin,
       path: '/booking/SND-2712-084',
     );
     await tap(tester, find.text('Batalkan dan Refund'));
-    expect(find.text('Rp333.000'), findsOneWidget);
+    expect(inDialog(find.text('Rp333.000')), findsOneWidget);
     await tap(tester, find.text('Studio tutup atau alat rusak'));
+    expect(inDialog(find.text('Rp340.000')), findsNWidgets(2));
     await tap(tester, find.text('Batalkan Booking'));
-    final booking = admin.booking('SND-2712-084')!;
-    expect(booking.status, OrderStatus.cancelled);
-    expect(admin.refundOf(booking)!.amount, 340000);
-    expect(admin.refundOf(booking)!.status, RefundStatus.needsAccount);
+    final (path, body) = panel.changes.single;
+    expect(path, 'POST /panel/tim/bookings/SND-2712-084/batal');
+    expect(body, {'alasan': 'Studio tutup atau alat rusak'});
   });
 
-  test('jadwal bentrok ditolak, yang bersebelahan boleh', () {
-    final admin = AdminState();
-    final booking = admin.booking('SND-2712-084')!;
-    bool free(int hour) => admin.isFree(
-      booking.studio,
-      'Room 1',
-      DateTime(2026, 12, 27, hour),
-      except: booking,
-    );
-    expect(free(17), isFalse); // 18:00 sudah dipesan
-    expect(free(16), isTrue);
-    expect(free(14), isTrue);
-  });
-
-  testWidgets('refund cuma jalan kalau nama rekening cocok', (tester) async {
-    final admin = AdminState();
-    admin.refunds.first.account = const RefundAccount(
-      bank: 'BCA',
-      number: '1234567890',
-      owner: 'Orang Lain',
-    );
-    await pumpPanel(
+  testWidgets('ubah jadwal cuma menawarkan jam kosong', (tester) async {
+    final panel = await pumpPanel(
       tester,
-      role: PanelRole.finance,
-      path: '/refund',
-      state: admin,
+      role: PanelRole.support,
+      path: '/booking/SND-2712-091',
     );
-    await tester.tap(find.text('Proses Refund'));
-    await tester.pumpAndSettle();
-    expect(find.text('Kirim Refund'), findsNothing);
-
-    await tap(tester, find.text('SND-2912-022'));
-    await tap(tester, find.text('Proses Refund'));
-    await tap(tester, find.text('Kirim Refund'));
-    expect(admin.refunds[1].status, RefundStatus.sent);
-    expect(admin.refunds[1].sentBy, 'Reza Maulana');
+    await tap(tester, find.text('Ubah Jadwal'));
+    // Jam 10 sudah lewat, jadi yang pertama jam 16.
+    expect(inDialog(find.text('16:00')), findsOneWidget);
+    await tap(tester, find.text('Simpan Jadwal'));
+    final (path, body) = panel.changes.single;
+    expect(path, endsWith('/SND-2712-091/jadwal'));
+    expect(body, {'tanggal': '2026-12-27', 'jam': 16});
   });
 
-  testWidgets('pencairan butuh kode dan melewati rekening bermasalah', (
+  testWidgets('refund yang rekeningnya beda belum bisa dikirim', (
     tester,
   ) async {
-    final admin = await pumpPanel(
+    final panel = await pumpPanel(
+      tester,
+      role: PanelRole.finance,
+      path: '/refund/SND-2912-030',
+    );
+    expect(find.text('Nama pemilik rekening beda.'), findsOneWidget);
+    expect(find.text('Proses Refund'), findsNothing);
+
+    await tap(tester, find.textContaining('Menunggu (1)'));
+    await tap(tester, find.text('Proses Refund'));
+    await tap(tester, find.text('Kirim Refund'));
+    final (path, body) = panel.changes.single;
+    expect(path, endsWith('/SND-2812-022/refund'));
+    expect(body, {'aksi': 'kirim'});
+  });
+
+  testWidgets('pencairan butuh kata sandi dan melewati rekening bermasalah', (
+    tester,
+  ) async {
+    final panel = await pumpPanel(
       tester,
       role: PanelRole.finance,
       path: '/pencairan',
     );
-    await tap(tester, find.text('Setujui Pencairan'));
-    expect(find.text('Setujui pencairan Rp24.552.000?'), findsOneWidget);
-    final field = find.descendant(
-      of: find.byType(Dialog),
-      matching: find.byType(TextField),
+    panel.replies['POST /panel/tim/pencairan'] = (
+      200,
+      [
+        {'studioId': 'akustika', 'id': 'cair-2', 'dibayar': 1080000},
+      ],
     );
-    await tester.enterText(field, '000000');
+    await tap(tester, find.text('Setujui Pencairan'));
+    expect(find.text('Setujui pencairan Rp1.080.000?'), findsOneWidget);
+    final password = inDialog(find.byType(TextField));
+    await tester.enterText(password, 'salah');
     await tester.pump();
     await tap(tester, find.text('Setujui'));
-    expect(admin.payouts.any((p) => p.approved), isFalse);
-    await tester.enterText(field, temporaryCode);
+    expect(panel.changes, isEmpty);
+
+    await tap(tester, find.text('Setujui Pencairan'));
+    await tester.enterText(password, 'benar');
     await tester.pump();
     await tap(tester, find.text('Setujui'));
-    expect(admin.payouts.where((p) => p.approved), hasLength(4));
-    expect(admin.payouts.last.approved, isFalse);
+    expect(panel.changes.single.$2, {
+      'studio': [
+        {'studioId': 'akustika', 'dibayar': 1080000},
+      ],
+    });
+    // Nomor lengkapnya ada di riwayat supaya bisa ditransfer.
+    await tap(tester, find.text('Akustika Space'));
+    expect(find.textContaining('1234567890'), findsOneWidget);
   });
 
   testWidgets('pembayaran telat bisa diaktifkan lagi', (tester) async {
-    final admin = await pumpPanel(
+    final panel = await pumpPanel(
       tester,
       role: PanelRole.admin,
       path: '/pembayaran/SND-2712-088',
     );
     await tap(tester, find.text('Simpan Keputusan'));
-    expect(admin.booking('SND-2712-088')!.status, OrderStatus.active);
+    expect(panel.changes.single.$2, {'keputusan': 'aktifkan'});
   });
 
   testWidgets('peran yang cuma melihat nggak bisa mengubah', (tester) async {
@@ -113,8 +111,7 @@ void main() {
       path: '/booking/SND-2712-084',
     );
     expect(find.textContaining('cuma bisa melihat'), findsOneWidget);
-    await tester.tap(find.text('Batalkan dan Refund'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.text('Batalkan dan Refund'));
     expect(find.byType(Dialog), findsNothing);
   });
 
@@ -123,6 +120,23 @@ void main() {
   ) async {
     await pumpPanel(tester, role: PanelRole.partner, path: '/refund');
     expect(find.text('Peranmu nggak bisa membuka halaman ini'), findsOneWidget);
+  });
+
+  testWidgets('penolakan server tampil dan dialognya bisa dicoba lagi', (
+    tester,
+  ) async {
+    final panel = await pumpPanel(
+      tester,
+      role: PanelRole.admin,
+      path: '/booking/SND-2712-084',
+    );
+    panel.replies['POST /panel/tim/bookings/SND-2712-084/tiket'] = (
+      409,
+      const {'error': 'Status booking ini sudah berubah.'},
+    );
+    await tap(tester, find.text('Kirim Ulang E-Ticket'));
+    expect(find.text('Status booking ini sudah berubah.'), findsOneWidget);
+    expect(find.text('E-ticket dikirim ulang'), findsNothing);
   });
 
   test('CSV aman dari kutip dan rumus', () {
@@ -134,26 +148,17 @@ void main() {
     );
   });
 
-  for (final path in [
+  fits(PanelRole.admin, [
     '/',
     '/booking',
     '/booking/SND-2712-091',
+    '/booking/SND-2612-038',
     '/booking/tidak-ada',
     '/pembayaran',
+    '/pembayaran/SND-2712-088',
     '/refund',
+    '/refund/SND-2212-011',
     '/pencairan',
     '/cari?q=Raka',
-  ]) {
-    testWidgets('$path muat di layar lebar dan sempit', (tester) async {
-      for (final size in const [Size(1440, 1000), Size(700, 900)]) {
-        await pumpPanel(
-          tester,
-          role: PanelRole.admin,
-          path: path == '/' ? null : path,
-          size: size,
-        );
-        expect(tester.takeException(), isNull, reason: '$path $size');
-      }
-    });
-  }
+  ]);
 }

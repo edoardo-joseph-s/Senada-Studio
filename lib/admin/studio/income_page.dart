@@ -50,7 +50,7 @@ class AccountFields extends StatelessWidget {
       text: draft.number,
       hint: 'Ketik nomor rekening',
       number: true,
-      maxLength: 16,
+      maxLength: 20,
       error: tried ? draft.numberProblem : null,
       onChanged: (text) {
         draft.number = text;
@@ -79,6 +79,7 @@ class AccountFields extends StatelessWidget {
 Future<void> changeAccount(BuildContext context) async {
   final admin = context.admin;
   final draft = AccountDraft();
+  var password = '';
   var tried = false;
   final confirmed = await showPanelDialog(
     context,
@@ -89,36 +90,51 @@ Future<void> changeAccount(BuildContext context) async {
     confirm: 'Kirim untuk Dicek',
     onConfirm: () {
       tried = true;
-      return draft.valid;
+      return draft.valid && password.isNotEmpty;
     },
     children: (_, update) => [
       AccountFields(draft, tried: tried, onChanged: update),
+      PanelField(
+        'Kata sandi kamu',
+        obscure: true,
+        error: requiredError(tried, password),
+        onChanged: (text) {
+          password = text;
+          update();
+        },
+      ),
     ],
   );
   if (!confirmed || !context.mounted) return;
-  admin.submitAccount(draft.masked, draft.owner.trim());
-  context.toast('Rekening dikirim untuk dicek');
+  if (await context.attempt(() => admin.submitAccount(draft, password)) &&
+      context.mounted) {
+    context.toast('Rekening dikirim untuk dicek');
+  }
 }
 
 /// Sewa, komisi, dan pencairan studio yang sedang dibuka.
-class IncomePage extends StatelessWidget {
+class IncomePage extends StatefulWidget {
   const IncomePage({super.key});
 
-  Future<void> _detail(
-    BuildContext context,
-    StudioWeek week, {
-    required bool sent,
-  }) async {
-    final percent = context.admin.commissionPercent;
-    final commission = week.gross * percent ~/ 100;
+  @override
+  State<IncomePage> createState() => _IncomePageState();
+}
+
+class _IncomePageState extends State<IncomePage> {
+  DateTime? _month;
+
+  Future<void> _detail(StudioWeek week) async {
     final rows = [
       ('Sesi', week.label),
-      (sent ? 'Dikirim' : 'Dikirim paling cepat', week.paidOn.dateLabel),
+      (
+        week.status == 'terkirim' ? 'Dikirim mulai' : 'Dikirim paling cepat',
+        week.paidOn.dateLabel,
+      ),
       for (final MapEntry(key: type, value: (count, rent))
           in week.sessions.entries)
         ('Sesi $type', '$count · ${rupiah(rent)}'),
-      ('Komisi Senada ($percent%)', '−${rupiah(commission)}'),
-      ('Diterima', rupiah(week.gross - commission)),
+      ('Komisi Senada', '−${rupiah(week.commission)}'),
+      ('Diterima', rupiah(week.net)),
     ];
     final download = await showPanelDialog(
       context,
@@ -130,8 +146,8 @@ class IncomePage extends StatelessWidget {
           InfoRow(label, value, strong: label == 'Diterima'),
       ],
     );
-    if (!download || !context.mounted) return;
-    downloadCsv(context, 'pencairan-${slugOf(week.label)}', [
+    if (!download || !mounted) return;
+    downloadCsv(context, 'pencairan-${dateKey(week.start)}', [
       for (final (label, value) in rows) [label, value],
     ]);
   }
@@ -139,20 +155,33 @@ class IncomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final admin = context.admin;
-    final studio = admin.studio;
-    final account = studio.account;
-    final weeks = admin.incomeWeeks;
-    final percent = admin.commissionPercent;
-    int net(StudioWeek week) => week.gross - week.gross * percent ~/ 100;
+    // Minggu dihitung ke bulan tempat hari Minggunya jatuh.
+    final now = admin.now();
+    final current = now.addDays(7 - now.weekday);
+    final month = _month ?? DateTime(current.year, current.month);
+    final months = [
+      for (var i = 0; i < 12; i++) DateTime(current.year, current.month - i),
+    ];
+    final income = admin.income(month);
+    if (income == null) {
+      return const PanelScaffold(
+        title: 'Pendapatan',
+        area: PanelArea.income,
+        children: [],
+      );
+    }
+    final account = income.account;
+    final weeks = income.weeks;
+    final owner = admin.account!.role == PanelRole.owner;
     final change = PanelButton.outline(
-      weeks.isEmpty ? 'Atur Rekening' : 'Ganti Rekening',
+      account == null ? 'Atur Rekening' : 'Ganti Rekening',
       onPressed: context.ifCanEdit(
         PanelArea.income,
         () => changeAccount(context),
       ),
     );
-    final alert = switch (account.status) {
-      AccountStatus.ok => null,
+    final alert = switch (account?.status) {
+      null || AccountStatus.ok => null,
       AccountStatus.checking => const PanelAlert(
         'Pencairan ditahan sementara',
         'Rekening baru lagi dicek tim Senada, biasanya 1 hari kerja. Uangmu '
@@ -160,7 +189,7 @@ class IncomePage extends StatelessWidget {
       ),
       AccountStatus.rejected => PanelAlert(
         'Rekening baru belum bisa dipakai',
-        'Nama pemiliknya nggak cocok dengan nama usaha. Pencairan ditahan '
+        '${account?.problem ?? 'Datanya nggak cocok'}. Pencairan ditahan '
             'sampai rekeningnya cocok.',
         action: PanelButton(
           'Perbaiki Rekening',
@@ -171,7 +200,7 @@ class IncomePage extends StatelessWidget {
         ),
       ),
     };
-    if (weeks.isEmpty) {
+    if (weeks.isEmpty && income.payouts.isEmpty && _month == null) {
       return PanelScaffold(
         title: 'Pendapatan',
         area: PanelArea.income,
@@ -183,73 +212,77 @@ class IncomePage extends StatelessWidget {
             text:
                 'Pencairan pertama dikirim hari Senin setelah sesi pertamamu '
                 'selesai.',
-            actions: [change],
+            actions: [if (owner) change],
           ),
         ],
       );
     }
-    final latest = weeks.first;
-    final gross = weeks.fold(0, (sum, week) => sum + week.gross);
-    final held = account.status != AccountStatus.ok;
-    final sessions = [
-      for (var day = 0; day < 7; day++)
-        ...admin.studioSessions(latest.start.addDays(day)),
-    ];
+    final held = account?.status != AccountStatus.ok;
+    final perRoom = weeks.firstOrNull?.rooms ?? const <String, int>{};
     return PanelScaffold(
       title: 'Pendapatan',
       area: PanelArea.income,
       children: [
         ?alert,
         ToolRow(
-          start: [PanelText(admin.now().monthLongLabel, strong: true)],
+          start: [
+            PanelDropdown(
+              [for (final month in months) month.monthLongLabel],
+              selected: month.monthLongLabel,
+              onSelected: (value) => setState(
+                () => _month = months.firstWhere(
+                  (month) => month.monthLongLabel == value,
+                ),
+              ),
+            ),
+          ],
           end: [
             CsvButton(
-              'pendapatan-${studio.slug}',
+              'pendapatan-${dateKey(month).substring(0, 7)}',
               label: 'Unduh Laporan',
               rows: () => [
                 ['Periode sesi', 'Sewa', 'Komisi', 'Diterima'],
                 for (final week in weeks)
-                  [week.label, week.gross, week.gross - net(week), net(week)],
+                  [week.label, week.gross, week.commission, week.net],
               ],
             ),
           ],
         ),
         StatCards([
+          ('Sewa bulan ini', rupiah(income.gross), '${weeks.length} minggu'),
           (
-            'Sewa bulan ini',
-            rupiah(gross),
-            '${weeks.last.start.dayMonth}–${latest.end.dayMonth}, '
-                '${weeks.length} minggu',
-          ),
-          (
-            'Komisi Senada ($percent%)',
-            '−${rupiah(gross * percent ~/ 100)}',
+            'Komisi Senada',
+            '−${rupiah(income.commission)}',
             'Dipotong otomatis',
           ),
           (
             'Pencairan berikutnya',
-            rupiah(net(latest)),
+            rupiah(income.nextAmount),
             held
                 ? 'Ditahan sampai rekeningnya cocok'
-                : 'Sesi ${latest.label}, dikirim ${latest.paidOn.dayMonth}',
+                : '${income.nextSessions} sesi, paling cepat '
+                      '${income.nextDate.dayMonth}',
           ),
         ]),
         TwoColumns(
           main: [
-            PanelCard(
-              title: 'Sewa per minggu',
-              text: 'Minggu yang dimulai tanggal',
-              children: [
-                BarChart([
-                  for (final week in weeks.reversed)
-                    (
-                      week.start.dayMonth,
-                      '${(week.gross / 1e6).toStringAsFixed(1).replaceAll('.', ',')} jt',
-                      week.gross,
-                    ),
-                ]),
-              ],
-            ),
+            if (weeks.isEmpty)
+              const PanelText('Belum ada sesi di bulan ini.', muted: true),
+            if (weeks.isNotEmpty)
+              PanelCard(
+                title: 'Sewa per minggu',
+                text: 'Minggu yang dimulai tanggal',
+                children: [
+                  BarChart([
+                    for (final week in weeks.reversed)
+                      (
+                        week.start.dayMonth,
+                        '${(week.gross / 1e6).toStringAsFixed(1).replaceAll('.', ',')} jt',
+                        week.gross,
+                      ),
+                  ]),
+                ],
+              ),
             PanelTable(
               columns: const [
                 PanelColumn('Periode sesi'),
@@ -262,20 +295,31 @@ class IncomePage extends StatelessWidget {
                   PanelRow([
                     week.label,
                     rupiah(week.gross),
-                    rupiah(net(week)),
-                    week != latest
-                        ? const StatusDot('Terkirim', StatusKind.success)
-                        : held
-                        ? const StatusDot('Ditahan', StatusKind.failed)
-                        : const StatusDot('Besok', StatusKind.waiting),
-                  ], onTap: () => _detail(context, week, sent: week != latest)),
+                    rupiah(week.net),
+                    switch (week.status) {
+                      'terkirim' => const StatusDot(
+                        'Terkirim',
+                        StatusKind.success,
+                      ),
+                      'menunggu' => const StatusDot(
+                        'Menunggu',
+                        StatusKind.waiting,
+                      ),
+                      'gagal' => const StatusDot(
+                        'Gagal kirim',
+                        StatusKind.failed,
+                      ),
+                      _ => const StatusDot('Ditahan', StatusKind.failed),
+                    },
+                  ], onTap: () => _detail(week)),
               ],
             ),
           ],
           side: [
             PanelCard(
               title: 'Rekening pencairan',
-              trailing: switch (account.status) {
+              trailing: switch (account?.status) {
+                null => const StatusDot('Belum diisi', StatusKind.neutral),
                 AccountStatus.ok => const StatusDot(
                   'Cocok',
                   StatusKind.success,
@@ -291,29 +335,23 @@ class IncomePage extends StatelessWidget {
               },
               spacing: AppSpace.md,
               children: [
-                InfoRow('Bank', account.label),
-                InfoRow(
-                  'Atas nama',
-                  account.holder.isEmpty
-                      ? studio.selfManaged
-                            ? studio.manager
-                            : studio.partner
-                      : account.holder,
-                ),
-                change,
+                if (account != null) ...[
+                  InfoRow('Bank', account.label),
+                  InfoRow('Atas nama', account.owner),
+                ],
+                if (owner) change,
               ],
             ),
-            PanelCard(
-              title: 'Per room minggu ini',
-              spacing: AppSpace.md,
-              children: [
-                for (final room in studio.rooms)
-                  InfoRow(
-                    '${room.name} (${room.type})',
-                    '${sessions.where((b) => b.room == room.name).length} sesi',
-                  ),
-              ],
-            ),
+            if (perRoom.isNotEmpty)
+              PanelCard(
+                title: 'Per room minggu terakhir',
+                spacing: AppSpace.md,
+                children: [
+                  for (final MapEntry(key: room, value: count)
+                      in perRoom.entries)
+                    InfoRow(room, '$count sesi'),
+                ],
+              ),
           ],
         ),
       ],

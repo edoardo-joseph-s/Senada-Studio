@@ -1,291 +1,272 @@
-import '../../data/sample_details.dart';
-import '../../data/sample_studios.dart';
 import '../../models/dates.dart';
-import '../../models/studio.dart';
-import 'panel_bookings.dart';
+import '../../models/studio.dart' show hourLabel;
 import 'panel_gear.dart';
-
-const samplePhotos = [
-  'assets/images/home/akustika_space.png',
-  'assets/images/home/gema_studio.jpg',
-  'assets/images/home/irama_space.jpg',
-  'assets/images/home/ruang_nada.jpg',
-  'assets/images/home/melodi_hub.jpg',
-];
 
 class PanelRoom {
   PanelRoom(
     this.name,
     this.type,
     this.price, {
-    this.capacity = 6,
-    this.size = '5 × 4 m',
+    this.id,
+    this.capacity = 0,
+    this.size = '',
     this.open = true,
-    this.categories = const {'Rehearsal', 'Recording'},
-    List<Gear>? gear,
-  }) : gear = gear ?? [];
-
-  String name;
-
-  /// Mis. `Deluxe`.
-  String type;
-  int price;
-  int capacity;
-  String size;
-  bool open;
-  Set<String> categories;
-  final List<Gear> gear;
-}
-
-enum AccountStatus { ok, checking, rejected }
-
-/// Rekening pencairan satu mitra.
-class PartnerAccount {
-  PartnerAccount(
-    this.label, {
-    this.status = AccountStatus.ok,
-    this.previous,
-    this.holder = '',
+    this.gear = const [],
   });
 
-  String label;
-  String? previous;
-  String holder;
-  AccountStatus status;
+  PanelRoom.fromJson(Map<String, dynamic> json)
+    : id = json['id'],
+      name = json['nama'],
+      type = json['tipe'],
+      price = json['harga'],
+      capacity = json['kapasitas'],
+      size = json['ukuran'],
+      open = json['dibuka'],
+      gear = [for (final gear in json['alat'] ?? []) Gear.fromJson(gear)];
+
+  /// Kosong selama belum tersimpan.
+  final String? id;
+  final String name;
+
+  /// Mis. `Deluxe`.
+  final String type;
+  final int price;
+  final int capacity;
+  final String size;
+  final bool open;
+  final List<Gear> gear;
+
+  Map<String, Object?> get json => {
+    'id': ?id,
+    'nama': name,
+    'tipe': type,
+    'harga': price,
+    'kapasitas': capacity,
+    'ukuran': size,
+    'dibuka': open,
+  };
 }
+
+/// Jam buka per kelompok hari, kuncinya sama dengan di server.
+typedef OpenHours = Map<String, (int, int)>;
+
+const dayGroups = {
+  'seninKamis': 'Senin–Kamis',
+  'jumat': 'Jumat',
+  'akhirPekan': 'Sabtu–Minggu',
+};
+
+OpenHours _hours(Map<String, dynamic>? json) => {
+  for (final MapEntry(:key, :value) in (json ?? const {}).entries)
+    key: (value[0], value[1]),
+};
+
+Map<String, List<int>> hoursJson(OpenHours hours) => {
+  for (final MapEntry(:key, :value) in hours.entries) key: [value.$1, value.$2],
+};
+
+/// Jam buka dan tutup dari tulisan `10:00–22:00`, `null` kalau tidak terbaca.
+(int, int)? parseHours(String text) {
+  final match = RegExp(r'^(\d{1,2})[.:]00\s*[-–]\s*(\d{1,2})[.:]00$')
+      .firstMatch(text.trim());
+  if (match == null) return null;
+  final (open, close) = (int.parse(match[1]!), int.parse(match[2]!));
+  return open < close && open <= 22 && close <= 24 ? (open, close) : null;
+}
+
+String hoursText((int, int) hours) =>
+    '${hourLabel(hours.$1)}–${hourLabel(hours.$2)}';
+
+int? _lowestPrice(List<PanelRoom> rooms) => rooms.isEmpty
+    ? null
+    : rooms.map((room) => room.price).reduce((a, b) => a < b ? a : b);
 
 class PanelStudio {
-  PanelStudio(
-    this.info, {
-    required this.partner,
-    required this.manager,
-    required this.rooms,
-    required this.account,
-    this.published = true,
-    this.starCounts = const [0, 0, 0, 0, 0],
-  }) : about = published ? _sampleAbout : '',
-       photos = published
-           ? [
-               for (var i = 0; i < 7; i++)
-                 samplePhotos[(samplePhotos.indexOf(info.photo) + i) %
-                     samplePhotos.length],
-             ]
-           : [];
+  PanelStudio.fromJson(this.id, Map<String, dynamic> json)
+    : name = json['nama'],
+      manager = json['pengelola'] ?? '',
+      area = json['area'],
+      city = json['kota'],
+      address = json['alamat'],
+      about = json['tentang'],
+      photos = [...json['foto']],
+      rooms = [for (final room in json['rooms']) PanelRoom.fromJson(room)],
+      categories = {...json['kategori']},
+      facilities = {...json['fasilitas']},
+      rules = [...json['aturanStudio']],
+      whatsapp = json['whatsapp'] ?? '',
+      phone = json['telepon'] ?? '',
+      hours = _hours(json['jamBuka']),
+      published = json['aktif'],
+      offReason = json['alasanNonaktif'],
+      starCounts = [
+        for (var star = 5; star > 0; star--) json['rating']?['$star'] ?? 0,
+      ],
+      _rating = (json['rating']?['rata'] as num?)?.toDouble(),
+      _reviews = json['rating']?['jumlah'];
 
-  static const _sampleAbout =
-      'Ruangan 5 × 4 m ber-AC. Sudah ada drum set, 2 speaker, mic vokal, dan '
-      'gitar listrik, jadi tinggal colok dan main. Ada operator yang bantu '
-      'setup alat.';
-
-  final Studio info;
-
-  /// Perusahaannya, atau `Kelola sendiri`.
-  final String partner;
+  final String id;
+  final String name;
   final String manager;
+  final String area;
+  final String city;
+  final String address;
+  final String about;
+  final List<String> photos;
   final List<PanelRoom> rooms;
-  final PartnerAccount account;
+  final Set<String> categories;
+  final Set<String> facilities;
+  final List<String> rules;
+  final String whatsapp;
+  final String phone;
+  final OpenHours hours;
 
-  /// Sudah tampil di aplikasi.
-  bool published;
+  /// Tampil di aplikasi dan bisa dipesan.
+  final bool published;
 
-  /// Terisi kalau studionya sedang dinonaktifkan.
-  String? offReason;
+  /// Terisi kalau studionya dinonaktifkan tim Senada.
+  final String? offReason;
 
-  /// Jumlah ulasan dari bintang 5 sampai bintang 1.
+  /// Jumlah ulasan dari bintang 5 sampai bintang 1. Cuma ada di panel studio;
+  /// tim Senada menerima rata-ratanya saja.
   final List<int> starCounts;
+  final double? _rating;
+  final int? _reviews;
 
-  String about;
-  List<String> photos;
-  late String address = info.address;
-  late Set<String> facilities = {...info.facilities};
-  String rules = SampleDetails.rules.join('\n');
-  String whatsapp = '0812-xxxx-xxxx';
-  String phone = '0812-xxxx-xxxx';
-
-  /// Jam buka dan tutup, `null` kalau tutup seharian.
-  Map<String, (int, int)?> hours = {
-    for (final day in _days) day: (openHour, closeHour),
-  };
-  static const _days = ['Senin–Kamis', 'Jumat', 'Sabtu–Minggu'];
-
-  String hoursLabel(String day) => switch (hours[day]) {
-    (final open, final close) => '$open:00–$close:00',
-    null => 'Tutup',
-  };
-
-  bool isOpen(DateTime from, DateTime to) {
-    final day =
-        _days[from.weekday <= 4
-            ? 0
-            : from.weekday - 4 > 1
-            ? 2
-            : 1];
-    return switch (hours[day]) {
-      (final open, final close) =>
-        !from.isBefore(from.dateOnly.add(Duration(hours: open))) &&
-            !to.isAfter(from.dateOnly.add(Duration(hours: close))),
-      null => false,
-    };
+  int get reviewCount => _reviews ?? starCounts.fold(0, (sum, n) => sum + n);
+  double? get rating {
+    if (_reviews != null || reviewCount == 0) return _rating;
+    final stars = [
+      for (final (index, count) in starCounts.indexed) (5 - index) * count,
+    ].fold(0, (sum, n) => sum + n);
+    return (stars / reviewCount * 10).round() / 10;
   }
 
-  /// Yang harus diisi sebelum studionya tampil di aplikasi.
-  List<String> get missing => [
-    if (about.isEmpty) 'tentang studio',
-    if (rooms.isEmpty) 'room',
-    if (photos.length < StudioApplication.minPhotos)
-      'minimal ${StudioApplication.minPhotos} foto',
-  ];
-
-  String get name => info.panelName;
-  String get slug => info.slug;
-  bool get selfManaged => partner == 'Kelola sendiri';
-  int? get lowestPrice => rooms.isEmpty
-      ? null
-      : rooms.map((room) => room.price).reduce((a, b) => a < b ? a : b);
-  String get ratingLabel => info.reviewCount == 0
+  String get ratingLabel => reviewCount == 0
       ? 'Belum ada'
-      : '${info.rating.toString().replaceAll('.', ',')} (${info.reviewCount})';
+      : '${rating.toString().replaceAll('.', ',')} ($reviewCount)';
+
+  String hoursLabel(String group) => switch (hours[group]) {
+    final range? => hoursText(range),
+    null => 'Belum diisi',
+  };
+
+  (int, int) hoursOn(DateTime day) =>
+      hours[day.weekday <= 4
+          ? 'seninKamis'
+          : day.weekday == 5
+          ? 'jumat'
+          : 'akhirPekan'] ??
+      (0, 24);
+
+  int? get lowestPrice => _lowestPrice(rooms);
+  PanelRoom? room(String id) => rooms.where((r) => r.id == id).firstOrNull;
 }
 
-List<PanelStudio> sampleStudios() {
-  PanelStudio own(
-    Studio info,
-    String manager,
-    String account, {
-    PartnerAccount? partnerAccount,
-  }) => PanelStudio(
-    info,
-    partner: 'Kelola sendiri',
-    manager: manager,
-    rooms: [
-      for (final room in ['Room 1', 'Room 2'])
-        PanelRoom(room, 'Regular', info.pricePerHour, capacity: info.capacity),
-    ],
-    account: partnerAccount ?? PartnerAccount(account),
-  );
-  return [
-    PanelStudio(
-      SampleStudios.akustika,
-      partner: 'Akustika Music Group',
-      manager: 'Bagas Wirawan',
-      rooms: [
-        PanelRoom('Room 1', 'Deluxe', 150000, gear: sampleGear()),
-        PanelRoom(
-          'Room 2',
-          'Deluxe',
-          150000,
-          gear: sampleGear(ampInService: true),
-        ),
-        PanelRoom('Room 3', 'VIP', 225000, size: '6 × 5 m', gear: sampleGear()),
-      ],
-      account: PartnerAccount('Bank •••• 213'),
-      starCounts: const [118, 7, 3, 0, 0],
-    ),
-    own(SampleStudios.gema, 'Gema Prasetyo', 'Bank •••• 214'),
-    own(SampleStudios.irama, 'Irma Suryani', 'Bank •••• 215'),
-    own(SampleStudios.ruangNada, 'Rudi Hartanto', 'Bank •••• 216'),
-    own(
-      SampleStudios.melodi,
-      'Melani Hartono',
-      '',
-      partnerAccount: PartnerAccount(
-        'Mandiri •••• 217',
-        previous: 'BCA •••• 880',
-        holder: 'Melani Hartono',
-        status: AccountStatus.checking,
-      ),
-    ),
-    PanelStudio(
-      SampleStudios.bintaro,
-      partner: 'Senada Studio',
-      manager: 'Ayu Lestari',
-      rooms: [
-        PanelRoom('Room 1', 'Deluxe', 150000, capacity: 4),
-        PanelRoom('Room 2', 'Deluxe', 150000, capacity: 4),
-      ],
-      account: PartnerAccount('Bank •••• 101'),
-    ),
-    PanelStudio(
-      SampleStudios.kemang,
-      partner: 'Senada Studio',
-      manager: 'Ayu Lestari',
-      rooms: [
-        PanelRoom('Room 1', 'Regular', 120000),
-        PanelRoom('Room 2', 'Regular', 120000),
-        PanelRoom('Room 3', 'VIP', 225000, capacity: 8),
-      ],
-      account: PartnerAccount('Bank •••• 101'),
-    ),
-    // Cabang yang belum diisi.
-    PanelStudio(
-      const Studio(
-        name: 'Akustika Loft',
-        room: 'Deluxe Room',
-        area: 'Palmerah',
-        distanceKm: 0,
-        pricePerHour: 0,
-        rating: 0,
-        photo: 'assets/images/home/gema_studio.jpg',
-        address: 'Jl. Palmerah Utara No. 12, Palmerah, Jakarta Barat',
-      ),
-      partner: 'Akustika Music Group',
-      manager: 'Bagas Wirawan',
-      rooms: [],
-      account: PartnerAccount('Bank •••• 213'),
-      published: false,
-    ),
-  ];
+/// Rekening pencairan baru yang perlu diperiksa tim Senada.
+class AccountCheck {
+  AccountCheck.fromJson(Map<String, dynamic> json)
+    : studioId = json['studioId'],
+      bank = json['bank'],
+      number = json['nomor'],
+      owner = json['nama'],
+      manager = json['pengelola'] ?? '',
+      previous = json['lama'] == null
+          ? null
+          : '${json['lama']['bank']} ${json['lama']['nomor']}',
+      sentAt = wib(json['diajukanPada']);
+
+  final String studioId;
+  final String bank;
+  final String number;
+  final String owner;
+  final String manager;
+  final String? previous;
+  final DateTime sentAt;
 }
 
 /// Rekening yang sedang diisi.
 class AccountDraft {
-  static const _choose = 'Pilih bank';
-  static const banks = [_choose, 'BCA', 'BNI', 'BRI', 'Mandiri', 'BSI'];
+  AccountDraft([Map<String, dynamic>? json])
+    : bank = json?['bank'] ?? _choose,
+      number = json?['nomor'] ?? '',
+      owner = json?['nama'] ?? '';
 
-  String bank = banks.first;
-  String number = '';
-  String owner = '';
+  static const _choose = 'Pilih bank';
+  static const banks = [
+    _choose,
+    'BCA',
+    'BNI',
+    'BRI',
+    'Mandiri',
+    'BSI',
+    'GoPay',
+    'DANA',
+  ];
+
+  String bank;
+  String number;
+  String owner;
 
   String? get bankProblem => bank == _choose ? 'Wajib diisi.' : null;
   String? get numberProblem => number.isEmpty
       ? 'Wajib diisi.'
-      : RegExp(r'^\d{8,16}$').hasMatch(number)
+      : RegExp(r'^\d{8,20}$').hasMatch(number)
       ? null
-      : 'Nomor rekening 8–16 angka.';
+      : 'Nomor rekening 8–20 angka.';
   String? get ownerProblem => owner.trim().isEmpty ? 'Wajib diisi.' : null;
   bool get valid =>
       bankProblem == null && numberProblem == null && ownerProblem == null;
 
-  /// `BCA •••• 4321`
-  String get masked => '$bank •••• ${number.substring(number.length - 4)}';
+  Map<String, String> get json => {
+    'bank': bank,
+    'nomor': number,
+    'nama': owner.trim(),
+  };
 }
 
 enum ApplicationStatus { draft, review, needsFix, approved, rejected }
 
 /// Pendaftaran studio baru, dari isian mitra sampai diperiksa tim Senada.
 class StudioApplication {
-  StudioApplication({
-    required this.email,
-    required this.submittedAt,
-    this.manager = '',
-    this.name = '',
-    this.area = '',
-    this.about = '',
-    this.address = '',
-    this.whatsapp = '',
-    this.hours = '',
-    this.idPhoto = false,
-    this.status = ApplicationStatus.draft,
-    Set<String>? categories,
-    Set<String>? facilities,
-    List<PanelRoom>? rooms,
-    List<String>? photos,
-    Set<String>? checked,
-  }) : categories = categories ?? {},
-       facilities = facilities ?? {},
-       rooms = rooms ?? [],
-       photos = photos ?? [],
-       checked = checked ?? {};
+  StudioApplication.fromJson(Map<String, dynamic> json)
+    : id = json['id'],
+      email = json['email'],
+      manager = json['pengelola'] ?? '',
+      name = json['nama'],
+      area = json['area'],
+      city = json['kota'],
+      about = json['tentang'],
+      address = json['alamat'],
+      whatsapp = json['whatsapp'],
+      hours = switch (_hours(json['jamBuka']).values.firstOrNull) {
+        final range? => hoursText(range),
+        null => '',
+      },
+      location = json['lat'] == null ? '' : '${json['lat']}, ${json['lng']}',
+      categories = {...json['kategori']},
+      facilities = {...json['fasilitas']},
+      rooms = [for (final room in json['rooms']) PanelRoom.fromJson(room)],
+      photos = [...json['foto']],
+      idPhoto = json['fotoKtp'],
+      bank = AccountDraft(json['rekening']),
+      submittedAt = json['diajukanPada'] == null
+          ? null
+          : wib(json['diajukanPada']),
+      reviewedAt = json['diperiksaPada'] == null
+          ? null
+          : wib(json['diperiksaPada']),
+      checked = {...json['dicek']},
+      status = switch (json['status']) {
+        'ditinjau' => ApplicationStatus.review,
+        'perlu_perbaikan' => ApplicationStatus.needsFix,
+        'disetujui' => ApplicationStatus.approved,
+        'ditolak' => ApplicationStatus.rejected,
+        _ => ApplicationStatus.draft,
+      },
+      fixes = [...json['perbaikan']],
+      message = json['pesan'] ?? '',
+      studioId = json['studioId'];
 
   static const identity = 'Identitas pengelola cocok';
   static const addressCheck = 'Alamat dan titik peta benar';
@@ -297,42 +278,52 @@ class StudioApplication {
 
   /// Yang bisa diminta diperbaiki, dan langkah isiannya.
   static const fixSteps = {
-    'Tambah 2 foto room': 1,
+    'Tambah foto room': 1,
     'Verifikasi rekening': 2,
     'Perbarui alamat': 0,
   };
+
+  final String id;
 
   /// Akun yang mendaftarkan.
   final String email;
   String manager;
   String name;
   String area;
+  String city;
   String about;
   String address;
   String whatsapp;
   String hours;
+
+  /// Titik peta seperti yang disalin dari Google Maps, mis. `-6.2, 106.78`.
+  String location;
   final Set<String> categories;
   final Set<String> facilities;
   final List<PanelRoom> rooms;
   final List<String> photos;
-  bool idPhoto;
-  final bank = AccountDraft();
+  String? idPhoto;
+  final AccountDraft bank;
 
-  DateTime submittedAt;
-  DateTime? reviewedAt;
+  final DateTime? submittedAt;
+  final DateTime? reviewedAt;
   final Set<String> checked;
-  ApplicationStatus status;
+  final ApplicationStatus status;
 
   /// Yang diminta diperbaiki, dan pesan atau alasan dari tim.
-  List<String> fixes = [];
-  String message = '';
+  final List<String> fixes;
+  final String message;
 
-  /// Pemiliknya sudah membuka panel setelah disetujui.
-  bool opened = false;
+  /// Terisi setelah disetujui.
+  final String? studioId;
 
   bool get waiting =>
       status == ApplicationStatus.review ||
       status == ApplicationStatus.needsFix;
+
+  /// Masih bisa diubah pemiliknya.
+  bool get editable =>
+      status == ApplicationStatus.draft || status == ApplicationStatus.needsFix;
 
   /// `2 Regular, 1 Deluxe`
   String get roomSummary => [
@@ -340,213 +331,108 @@ class StudioApplication {
       '${rooms.where((room) => room.type == type).length} $type',
   ].join(', ');
 
-  int get lowestPrice => rooms.isEmpty
-      ? 0
-      : rooms.map((room) => room.price).reduce((a, b) => a < b ? a : b);
+  int get lowestPrice => _lowestPrice(rooms) ?? 0;
+  (int, int)? get hoursRange => parseHours(hours);
 
-  /// Jam buka dan tutup, `null` kalau tulisannya tidak terbaca.
-  (int, int)? get hoursRange {
-    final match = RegExp(r'^(\d{1,2})[.:]00\s*[-–]\s*(\d{1,2})[.:]00$')
-        .firstMatch(hours.trim());
-    if (match == null) return null;
-    final (open, close) = (int.parse(match[1]!), int.parse(match[2]!));
-    return open >= openHour && close <= closeHour && open < close
-        ? (open, close)
-        : null;
+  /// Lintang dan bujur, `null` kalau tulisannya tidak terbaca.
+  (double, double)? get point {
+    final parts = location.split(',').map((p) => double.tryParse(p.trim()));
+    return switch (parts.toList()) {
+      [final lat?, final lng?] when lat.abs() <= 90 && lng.abs() <= 180 => (
+        lat,
+        lng,
+      ),
+      _ => null,
+    };
   }
-}
 
-List<StudioApplication> sampleApplications() => [
-  StudioApplication(
-      email: 'tono@email.example',
-      name: 'Harmoni Lab',
-      area: 'Palmerah',
-      manager: 'Tono Wibowo',
-      about: 'Studio latihan dan podcast ber-AC, dekat Stasiun Palmerah.',
-      address: 'Jl. Palmerah Barat No. 21',
-      whatsapp: '0812-xxxx-xxxx',
-      hours: '10:00–22:00',
-      categories: {'Rehearsal', 'Podcast'},
-      facilities: {'AC', 'Wi-Fi'},
-      rooms: [
-        PanelRoom('Room 1', 'Regular', 110000, capacity: 4),
-        PanelRoom('Room 2', 'Regular', 110000, capacity: 4),
-        PanelRoom('Room 3', 'Deluxe', 150000),
-      ],
-      photos: samplePhotos.take(4).toList(),
-      idPhoto: true,
-      submittedAt: DateTime(2026, 12, 25, 11, 20),
-      status: ApplicationStatus.review,
-      checked: {StudioApplication.identity, StudioApplication.addressCheck},
-    )
-    ..bank.bank = 'BCA'
-    ..bank.number = '0011223344'
-    ..bank.owner = 'Tono Wibowo',
-  StudioApplication(
-    email: 'kalila@email.example',
-    name: 'Studio Kala',
-    area: 'Kemang',
-    manager: 'Kalila Putri',
-    address: 'Jl. Bangka Raya No. 8',
-    hours: '10:00–22:00',
-    categories: {'Rehearsal', 'Podcast'},
-    facilities: {'AC', 'Wi-Fi'},
-    rooms: [
-      PanelRoom('Room 1', 'Regular', 125000, capacity: 4),
-      PanelRoom('Room 2', 'Regular', 125000, capacity: 4),
-    ],
-    photos: samplePhotos.take(4).toList(),
-    submittedAt: DateTime(2026, 12, 26, 16, 5),
-    status: ApplicationStatus.review,
-  ),
-];
+  /// Isian yang belum benar tidak ikut dikirim, supaya sisanya tetap tersimpan.
+  Map<String, Object?> get json => {
+    'nama': name.trim(),
+    'pengelola': manager.trim(),
+    'tentang': about.trim(),
+    'alamat': address.trim(),
+    'area': area.trim(),
+    'kota': city,
+    'whatsapp': whatsapp.trim(),
+    if (hoursRange case final range?)
+      'jamBuka': hoursJson({for (final group in dayGroups.keys) group: range}),
+    if (point case (final lat, final lng)) ...{'lat': lat, 'lng': lng},
+    'kategori': [...categories],
+    'fasilitas': [...facilities],
+    'rooms': [for (final room in rooms) room.json],
+    'foto': photos,
+    'fotoKtp': idPhoto,
+    if (bank.valid) 'rekening': bank.json,
+  };
+}
 
 class PanelUser {
-  PanelUser(
-    this.name,
-    this.email, {
-    this.via = 'Email',
-    DateTime? joined,
-    this.verified = true,
-    this.blockReason,
-    this.blockedBy,
-  }) : joined = joined ?? DateTime(2026, 9, 14);
+  PanelUser.fromJson(Map<String, dynamic> json)
+    : uid = json['uid'],
+      name = json['nama'],
+      email = json['email'],
+      phone = json['noHp'] ?? '',
+      joined = wib(json['dibuat']),
+      blockReason = json['diblokir']?['alasan'],
+      blockedBy = json['diblokir'] == null
+          ? null
+          : '${json['diblokir']['oleh']}, '
+                '${wib(json['diblokir']['pada']).dateLabel}';
 
+  final String uid;
   final String name;
   final String email;
-  final String via;
+  final String phone;
   final DateTime joined;
-  final bool verified;
 
   /// Terisi kalau akunnya diblokir.
-  String? blockReason;
-  String? blockedBy;
+  final String? blockReason;
+  final String? blockedBy;
 
-  String get status => blockReason != null
-      ? 'Diblokir'
-      : verified
-      ? 'Aktif'
-      : 'Belum verifikasi';
+  String get status => blockReason == null ? 'Aktif' : 'Diblokir';
 }
-
-List<PanelUser> sampleUsers(List<PanelBooking> bookings) {
-  final users = [
-    PanelUser(
-      'Raka Pratama',
-      'raka@email.example',
-      via: 'Google',
-      joined: DateTime(2026, 6, 6),
-    ),
-    PanelUser('Nadia Putri', 'nadia@email.example'),
-    PanelUser('Dimas Aditya', 'dimas@email.example'),
-    PanelUser('Salsa Amalia', 'salsa@email.example', via: 'Google'),
-    PanelUser('Citra Maharani', 'citra@email.example'),
-    PanelUser('Bayu Nugroho', 'bayu@email.example', via: 'Google'),
-    PanelUser(
-      'Hendra Kusuma',
-      'hendra@email.example',
-      joined: DateTime(2026, 12, 27),
-      verified: false,
-    ),
-    PanelUser(
-      'Lukman Hakim',
-      'lukman@email.example',
-      blockReason: 'Promosi berulang di ulasan',
-      blockedBy: 'Tika Rahma, 21 Des 2026',
-    ),
-  ];
-  final known = {for (final user in users) user.email};
-  return [
-    ...users,
-    for (final booking in bookings)
-      if (known.add(booking.email)) PanelUser(booking.customer, booking.email),
-  ];
-}
-
-const deletedAccounts = [
-  ('Akun #1207', 'Studio yang dicari nggak ada', '26 Des 2026', false),
-  ('Akun #0984', 'Jarang dipakai', '23 Des 2026', true),
-  ('Akun #1130', 'Mau bikin akun baru', '19 Des 2026', true),
-];
-const leaveReasons = {
-  'Jarang dipakai': 11,
-  'Studio yang dicari nggak ada': 8,
-  'Mau bikin akun baru': 4,
-  'Alasan lain': 3,
-};
 
 class PanelReview {
-  PanelReview({
-    required this.author,
-    required this.studio,
-    required this.room,
-    required this.date,
-    required this.stars,
-    required this.text,
-    this.report,
-    this.fromOwner = false,
-    this.reply,
-    this.photos = const [],
-  });
+  PanelReview.fromJson(Map<String, dynamic> json)
+    : code = json['kode'],
+      uid = json['uid'],
+      author = json['nama'],
+      studioId = json['studioId'],
+      studio = json['studioNama'],
+      room = '${json['tipe']} Room',
+      date = wib(json['dibuat']),
+      stars = json['bintang'],
+      text = json['teks'],
+      photos = [...json['foto']],
+      reply = json['balasan']?['teks'],
+      reported = json['dilaporkan'] ?? false,
+      hidden = json['disembunyikan'] != null,
+      reports = [
+        for (final report in json['laporan'] ?? [])
+          (by: '${report['pelapor']}', reason: '${report['alasan']}'),
+      ];
 
+  /// Kode booking yang diulas.
+  final String code;
+  final String? uid;
   final String author;
+  final String studioId;
   final String studio;
   final String room;
   final DateTime date;
   final int stars;
   final String text;
+  final List<String> photos;
+  final String? reply;
+  final bool reported;
+  final bool hidden;
+  final List<({String by, String reason})> reports;
+
+  bool get fromOwner => reports.any((r) => r.by.startsWith('studio:'));
 
   /// Alasan dilaporkan, mis. `3 laporan · Promosi`.
-  String? report;
-  bool fromOwner;
-  bool hidden = false;
-  String? reply;
-  final List<String> photos;
+  String get reportLabel =>
+      '${reports.length} laporan · '
+      '${{for (final report in reports) report.reason}.join(', ')}';
 }
-
-List<PanelReview> sampleReviews() => [
-  PanelReview(
-    author: 'Lukman Hakim',
-    studio: 'Melodi Hub',
-    room: 'Regular Room',
-    date: DateTime(2026, 12, 19),
-    stars: 1,
-    text:
-        'Jangan ke sini, mending chat nomor saya aja, ada studio lebih murah '
-        '08xx-xxxx-xxxx.',
-    report: '3 laporan · Promosi',
-  ),
-  PanelReview(
-    author: 'Salsa Amalia',
-    studio: 'Akustika Space',
-    room: 'Deluxe Room',
-    date: DateTime(2026, 12, 6),
-    stars: 3,
-    text: 'Alatnya oke, tapi ruang tunggunya sempit kalau lagi ramai.',
-    report: 'Dilaporkan pemilik',
-    fromOwner: true,
-  ),
-  PanelReview(
-    author: 'Raka Pratama',
-    studio: 'Akustika Space',
-    room: 'Deluxe Room',
-    date: DateTime(2026, 12, 25),
-    stars: 5,
-    text:
-        'Akustik ruangannya mantap, kedap suara banget. Drum dan ampli '
-        'terawat dengan baik, AC juga dingin.',
-    reply: 'Makasih, Raka! Sampai ketemu di sesi berikutnya.',
-    photos: samplePhotos.sublist(1, 3),
-  ),
-  PanelReview(
-    author: 'Nadia Putri',
-    studio: 'Akustika Space',
-    room: 'Deluxe Room',
-    date: DateTime(2026, 12, 20),
-    stars: 5,
-    text:
-        'Operator ramah dan sangat membantu waktu setup mic. Ruangannya '
-        'bersih dan nyaman buat latihan band.',
-    reply: 'Makasih, Nadia. Salamnya kami sampaikan ke operator.',
-  ),
-];

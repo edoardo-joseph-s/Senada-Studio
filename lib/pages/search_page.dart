@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../data/sample_studios.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/menu_row.dart';
@@ -16,10 +15,9 @@ class SearchPage extends StatelessWidget {
     final query = text.trim();
     if (query.isEmpty) return;
     context.app.rememberSearch(query);
-    final studio = [
-      ...SampleStudios.all,
-      SampleStudios.nadaKita,
-    ].where((s) => s.name.toLowerCase() == query.toLowerCase()).toList();
+    final studio = [...?context.app.studios]
+        .where((s) => s.name.toLowerCase() == query.toLowerCase())
+        .toList();
     if (studio.length == 1) {
       context.openStudio(studio.single);
     } else {
@@ -49,12 +47,13 @@ class SearchPage extends StatelessWidget {
                   AppSpace.xl,
                 ),
                 children: [
-                  Text(
-                    'Pencarian Terakhir',
-                    style: AppText.subtitle.copyWith(
-                      color: context.colors.textPrimary,
+                  if (recent.isNotEmpty)
+                    Text(
+                      'Pencarian Terakhir',
+                      style: AppText.subtitle.copyWith(
+                        color: context.colors.textPrimary,
+                      ),
                     ),
-                  ),
                   for (final query in recent)
                     Padding(
                       padding: const EdgeInsets.only(top: AppSpace.xs),

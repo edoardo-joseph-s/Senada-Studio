@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/api.dart';
 import '../theme/app_theme.dart';
 
 class PromoBanner extends StatelessWidget {
@@ -10,17 +11,13 @@ class PromoBanner extends StatelessWidget {
     required this.button,
     required this.photo,
     required this.onPressed,
-    this.dimPhoto = false,
   });
 
   final String title;
   final String subtitle;
   final String button;
-  final String photo;
+  final String? photo;
   final VoidCallback onPressed;
-
-  /// Foto yang terlalu terang digelapkan (exposure -0.4 di design).
-  final bool dimPhoto;
 
   @override
   Widget build(BuildContext context) {
@@ -29,11 +26,16 @@ class PromoBanner extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(AppRadius.card),
         image: DecorationImage(
-          image: AssetImage(photo),
+          image: photo == null
+              ? const AssetImage('assets/images/home/banner_jadwal.jpg')
+              : NetworkImage(photoUrl(photo!)) as ImageProvider,
+          onError: (_, _) {},
           fit: BoxFit.cover,
-          colorFilter: dimPhoto
-              ? const ColorFilter.mode(Color(0xFFC2C2C2), BlendMode.modulate)
-              : null,
+          // Foto yang terlalu terang membuat tulisannya susah dibaca.
+          colorFilter: const ColorFilter.mode(
+            Color(0xFFC2C2C2),
+            BlendMode.modulate,
+          ),
         ),
       ),
       child: Container(

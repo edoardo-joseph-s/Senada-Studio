@@ -46,7 +46,17 @@ class _Gate extends StatelessWidget {
   Widget build(BuildContext context) {
     final admin = context.admin;
     final account = admin.account;
-    if (account == null) return const AuthPage();
+    Widget loading() => Scaffold(
+      body: LoadState(
+        admin.failure ?? admin.sessionError,
+        onRetry: admin.restart,
+      ),
+    );
+    if (account == null) {
+      return admin.opening || admin.isLoading || admin.failure != null
+          ? loading()
+          : const AuthPage();
+    }
 
     final parts = uri.pathSegments;
     final slug = parts.firstOrNull ?? '';
@@ -54,6 +64,7 @@ class _Gate extends StatelessWidget {
         slug == 'daftar' && account.role == PanelRole.owner) {
       return const PartnerPage();
     }
+    if (!account.role.team && admin.ownStudios.isEmpty) return loading();
     final page = (account.role.team ? teamPages : studioPages)
         .where((page) => page.slug == slug)
         .firstOrNull;
@@ -82,12 +93,9 @@ class _Gate extends StatelessWidget {
             title: 'Peranmu nggak bisa membuka halaman ini',
             text:
                 '${page.label} nggak termasuk akses ${account.role.label}. '
-                'Kalau kamu butuh, minta aksesnya dulu.',
+                'Kalau kamu butuh, minta aksesnya ke '
+                '${account.role.team ? 'admin utama' : 'pemilik studio'}.',
             actions: [
-              PanelButton.outline(
-                'Minta Akses',
-                onPressed: () => context.toast('Permintaan akses terkirim'),
-              ),
               PanelButton('Ke Ringkasan', onPressed: () => context.goTo('/')),
             ],
           ),

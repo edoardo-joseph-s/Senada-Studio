@@ -16,6 +16,7 @@ class AppTextField extends StatelessWidget {
     this.value,
     this.icon,
     this.trailingIcon,
+    this.trailing,
     this.help,
     this.lines = 1,
     this.maxLength,
@@ -38,6 +39,9 @@ class AppTextField extends StatelessWidget {
   final String? value;
   final String? icon;
   final String? trailingIcon;
+
+  /// Tombol di ujung kanan kolom.
+  final Widget? trailing;
   final String? help;
   final int lines;
   final int? maxLength;
@@ -147,6 +151,7 @@ class AppTextField extends StatelessWidget {
                         color: colors.textSecondary,
                         size: 20,
                       ),
+                    ?trailing,
                   ],
                 ),
               ),

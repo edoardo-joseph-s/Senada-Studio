@@ -6,7 +6,6 @@ import '../../widgets/overlays.dart';
 import '../admin_shell.dart';
 import '../admin_state.dart';
 import '../csv.dart';
-import '../data/panel_accounts.dart';
 import '../data/panel_bookings.dart';
 import '../widgets/booking_parts.dart';
 import '../widgets/panel_dialog.dart';
@@ -22,64 +21,130 @@ class PayoutsPage extends StatefulWidget {
 
 class _PayoutsPageState extends State<PayoutsPage> {
   bool _history = false;
-  String _week = payoutWeek;
 
   Future<void> _approve() async {
     final admin = context.admin;
-    final percent = admin.commissionPercent;
-    final ready = admin.payouts.where((p) => !p.held && !p.approved).toList();
-    final held = admin.payouts.where((p) => p.held).map((p) => p.partner);
-    final total = rupiah(ready.fold(0, (sum, p) => sum + p.net(percent)));
-    var code = '';
-    String? error;
+    final ready = admin.payouts.where((p) => p.ready).toList();
+    final held = admin.payouts.where((p) => p.held).map((p) => p.studio);
+    final total = rupiah(ready.fold(0, (sum, p) => sum + p.net));
+    var password = '';
     final confirmed = await showPanelDialog(
       context,
       title: 'Setujui pencairan $total?',
       text:
-          'Dikirim ke ${ready.length} rekening mitra pada '
-          '${payoutDate.longLabel}, setelah sesi terakhir selesai.'
+          'Setelah disetujui, transfer ke ${ready.length} rekening mitra. '
+          'Nomor lengkapnya ada di Riwayat.'
           '${held.isEmpty ? '' : ' ${held.join(', ')} dilewati karena '
                     'rekeningnya belum cocok.'}',
       confirm: 'Setujui',
-      canConfirm: () => code.length == 6,
-      onConfirm: () {
-        if (code == temporaryCode) return true;
-        error = 'Kode salah atau sudah kedaluwarsa.';
-        return false;
-      },
+      canConfirm: () => password.isNotEmpty,
       children: (_, update) => [
         SummaryBox([
-          for (final p in ready) InfoRow(p.partner, rupiah(p.net(percent))),
+          for (final p in ready) InfoRow(p.studio, rupiah(p.net)),
           const Divider(),
           InfoRow('Total', total, strong: true),
         ]),
         PanelField(
-          'Kode autentikator',
-          hint: '6 digit',
-          number: true,
-          maxLength: 6,
-          error: error,
+          'Kata sandi kamu',
+          obscure: true,
           onChanged: (text) {
-            code = text;
-            error = null;
+            password = text;
             update();
           },
         ),
       ],
     );
     if (!confirmed || !mounted) return;
-    admin.act('Menyetujui pencairan $total', 'Pencairan', () {
-      for (final payout in ready) {
-        payout.approved = true;
-      }
+    var failed = <String>[];
+    final sent = await context.attempt(() async {
+      await admin.login.confirmPassword(password);
+      final results = await admin.act(
+        'POST',
+        '/pencairan',
+        const {'bookings', 'pencairan'},
+        {
+          // Jumlahnya ikut dikirim supaya yang disetujui sama dengan di layar.
+          'studio': [
+            for (final p in ready) {'studioId': p.studioId, 'dibayar': p.net},
+          ],
+        },
+      );
+      failed = [
+        for (final result in results)
+          if (result['error'] case final String error)
+            '${ready.firstWhere((p) => p.studioId == result['studioId']).studio}'
+                ': $error',
+      ];
     });
-    context.toast('Pencairan disetujui, dikirim besok');
+    if (!sent || !mounted) return;
+    if (failed.isNotEmpty) {
+      await showPanelDialog(
+        context,
+        title: 'Ada yang belum disetujui',
+        cancel: 'Tutup',
+        children: (_, _) => [for (final text in failed) PanelText(text)],
+      );
+    } else {
+      context.toast('Pencairan disetujui');
+    }
+    if (mounted) setState(() => _history = true);
+  }
+
+  Future<void> _open(PastPayout p) async {
+    final admin = context.admin;
+    final canEdit = admin.access(PanelArea.money) == PanelAccess.edit;
+    var reason = '';
+    final confirmed = await showPanelDialog(
+      context,
+      title: p.studio,
+      text: 'Sesi ${p.week}',
+      confirm: !canEdit
+          ? null
+          : p.failed
+          ? 'Kirim Ulang'
+          : 'Tandai Gagal Kirim',
+      cancel: 'Tutup',
+      canConfirm: () => p.failed || reason.trim().isNotEmpty,
+      children: (_, update) => [
+        SummaryBox([
+          InfoRow('Dibayar', rupiah(p.amount), strong: true),
+          InfoRow('Rekening', '${p.bank.split(' ').first} · ${p.number}'),
+          InfoRow('Nama pemilik', p.owner),
+          InfoRow('Disetujui', '${p.sentAt.dateLabel} · ${p.by}'),
+          if (p.problem case final problem?) InfoRow('Masalah', problem),
+        ]),
+        if (canEdit && !p.failed)
+          PanelField(
+            'Ditolak bank? Tulis alasannya',
+            hint: 'Contoh: rekening tidak aktif',
+            maxLength: 200,
+            onChanged: (text) {
+              reason = text;
+              update();
+            },
+          ),
+        if (canEdit && p.failed)
+          const PanelNote(
+            'Kirim ulang memakai rekening studio yang terakhir disetujui.',
+          ),
+      ],
+    );
+    if (!confirmed || !mounted) return;
+    final ok = await context.attempt(
+      () => admin.act(
+        'POST',
+        '/pencairan/${p.id}',
+        const {'pencairan'},
+        {'aksi': p.failed ? 'kirim_ulang' : 'gagal', 'alasan': reason.trim()},
+      ),
+    );
+    if (ok && mounted) context.toast('Perubahan disimpan');
   }
 
   @override
   Widget build(BuildContext context) {
     final admin = context.admin;
-    final ready = admin.payouts.any((p) => !p.held && !p.approved);
+    final ready = admin.payouts.any((p) => p.ready);
     return PanelScaffold(
       title: 'Pencairan ke studio',
       area: PanelArea.money,
@@ -98,78 +163,53 @@ class _PayoutsPageState extends State<PayoutsPage> {
                 'pencairan',
                 rows: () => [
                   ['Periode sesi', 'Mitra', 'Dibayar', 'Dikirim', 'Oleh'],
-                  for (final p in pastPayouts)
-                    [p.week, p.partners, p.amount, p.sentAt.dateLabel, p.by],
+                  for (final p in admin.pastPayouts)
+                    [p.week, p.studio, p.amount, p.sentAt.dateLabel, p.by],
                 ],
               )
-            else ...[
-              PanelDropdown(
-                [
-                  for (final week in [
-                    payoutWeek,
-                    ...pastPayouts.map((p) => p.week),
-                  ])
-                    'Sesi $week',
-                ],
-                selected: 'Sesi $_week',
-                onSelected: (value) =>
-                    setState(() => _week = value.substring(5)),
+            else
+              PanelButton(
+                'Setujui Pencairan',
+                onPressed: ready
+                    ? context.ifCanEdit(PanelArea.money, _approve)
+                    : null,
               ),
-              if (_week == payoutWeek)
-                PanelButton(
-                  'Setujui Pencairan',
-                  onPressed: ready
-                      ? context.ifCanEdit(PanelArea.money, _approve)
-                      : null,
-                ),
-            ],
           ],
         ),
-        if (_history)
-          const _PastPayouts()
-        else if (_week == payoutWeek)
-          ..._next(admin)
-        else
-          _sent(pastPayouts.firstWhere((p) => p.week == _week)),
+        if (_history) _past(admin.pastPayouts) else ..._next(admin),
       ],
     );
   }
 
-  Widget _sent(PastPayout past) => EmptyPanel(
-    icon: 'check',
-    title: 'Sesi ${past.week} sudah dikirim',
-    text:
-        '${rupiah(past.amount)} ke ${past.partners} mitra pada '
-        '${past.sentAt.dateLabel}, diproses ${past.by}.',
-    actions: [
-      PanelButton.outline(
-        'Lihat Riwayat',
-        onPressed: () => setState(() => _history = true),
-      ),
-    ],
-  );
-
   List<Widget> _next(AdminState admin) {
     final payouts = admin.payouts;
-    final percent = admin.commissionPercent;
+    if (payouts.isEmpty) {
+      return const [
+        EmptyPanel(
+          icon: 'payment',
+          title: 'Belum ada yang perlu dicairkan',
+          text: 'Sewa dari sesi minggu lalu muncul di sini tiap Senin.',
+        ),
+      ];
+    }
     int sum(int Function(Payout) value) =>
         payouts.fold(0, (total, payout) => total + value(payout));
-    final held = payouts.where((p) => p.held).map((p) => p.partner).join(', ');
+    final held = payouts.where((p) => p.held).map((p) => p.studio).join(', ');
     return [
       StatCards([
         (
           'Sewa studio',
           rupiah(sum((p) => p.gross)),
-          '${sum((p) => p.sessions)} sesi',
+          '${sum((p) => p.sessions)} sesi, ${admin.payoutWeek}',
         ),
         (
-          'Komisi Senada ($percent%)',
-          rupiah(sum((p) => p.commission(percent))),
+          'Komisi Senada',
+          rupiah(sum((p) => p.commission)),
           'Atur di Aturan & Biaya',
         ),
         (
           'Dibayar ke studio',
-          rupiah(sum((p) => p.net(percent))),
+          rupiah(sum((p) => p.net)),
           '${payouts.length} mitra',
         ),
       ]),
@@ -186,52 +226,58 @@ class _PayoutsPageState extends State<PayoutsPage> {
         rows: [
           for (final p in payouts)
             PanelRow([
-              TwoLines(p.partner, p.detail),
+              p.deduction == 0
+                  ? PanelText(p.studio, strong: true)
+                  : TwoLines(p.studio, 'Potongan ${rupiah(p.deduction)}'),
               '${p.sessions}',
               rupiah(p.gross),
-              '−${rupiah(p.commission(percent))}',
-              PanelText(rupiah(p.net(percent)), strong: true),
+              '−${rupiah(p.commission)}',
+              PanelText(rupiah(p.net), strong: true),
               p.bank,
               p.held
                   ? const StatusDot('Cek rekening', StatusKind.failed)
-                  : p.approved
-                  ? const StatusDot('Disetujui', StatusKind.success)
+                  : p.nothing
+                  ? const StatusDot('Nihil', StatusKind.neutral)
                   : const StatusDot('Siap', StatusKind.waiting),
-            ], onTap: () => context.open('/studio/${p.slug}')),
+            ], onTap: () => context.open('/studio/${p.studioId}')),
         ],
       ),
       if (held.isNotEmpty)
         PanelNote(
-          '$held belum memverifikasi rekening barunya, jadi pencairannya '
-          'ditahan sampai datanya cocok.',
+          'Rekening $held belum ada atau belum cocok, jadi pencairannya '
+          'ditahan.',
         ),
     ];
   }
-}
 
-class _PastPayouts extends StatelessWidget {
-  const _PastPayouts();
-
-  @override
-  Widget build(BuildContext context) => PanelTable(
-    columns: const [
-      PanelColumn('Periode sesi'),
-      PanelColumn('Mitra', width: 80, end: true),
-      PanelColumn('Dibayar', width: 140, end: true),
-      PanelColumn('Dikirim', width: 130),
-      PanelColumn('Diproses oleh', width: 150),
-      PanelColumn('Status', width: 120),
-    ],
-    rows: [
-      for (final p in pastPayouts)
-        PanelRow([
-          p.week,
-          '${p.partners}',
-          rupiah(p.amount),
-          p.sentAt.dateLabel,
-          p.by,
-          const StatusDot('Terkirim', StatusKind.success),
-        ]),
-    ],
-  );
+  Widget _past(List<PastPayout> payouts) => payouts.isEmpty
+      ? const EmptyPanel(
+          icon: 'payment',
+          title: 'Belum ada pencairan',
+          text: 'Yang sudah disetujui muncul di sini.',
+        )
+      : PanelTable(
+          pageSize: 10,
+          columns: const [
+            PanelColumn('Periode sesi', width: 150),
+            PanelColumn('Mitra'),
+            PanelColumn('Dibayar', width: 130, end: true),
+            PanelColumn('Disetujui', width: 120),
+            PanelColumn('Diproses oleh', width: 140),
+            PanelColumn('Status', width: 120),
+          ],
+          rows: [
+            for (final p in payouts)
+              PanelRow([
+                p.week,
+                PanelText(p.studio, strong: true),
+                rupiah(p.amount),
+                p.sentAt.dateLabel,
+                p.by,
+                p.failed
+                    ? const StatusDot('Gagal kirim', StatusKind.failed)
+                    : const StatusDot('Terkirim', StatusKind.success),
+              ], onTap: () => _open(p)),
+          ],
+        );
 }

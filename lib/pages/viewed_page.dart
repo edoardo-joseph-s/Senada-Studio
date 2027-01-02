@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/dates.dart';
+import '../models/studio.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_page.dart';
@@ -14,10 +15,13 @@ class ViewedPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = context.app;
     final today = app.now().dateOnly;
+    final viewed = app.viewed;
     return AppPage(
       title: 'Terakhir Dilihat',
       padding: AppPage.listPadding,
-      empty: app.viewed.isEmpty
+      empty: viewed == null
+          ? LoadState(app.savedError, onRetry: app.touch)
+          : viewed.isEmpty
           ? const EmptyState(
               icon: 'eye',
               title: 'Belum ada studio',
@@ -25,10 +29,13 @@ class ViewedPage extends StatelessWidget {
             )
           : null,
       children: [
-        for (final (title, items) in [
-          ('Hari ini', app.viewed.where((v) => v.at.dateOnly == today)),
-          ('Kemarin', app.viewed.where((v) => v.at.dateOnly != today)),
-        ])
+        for (final (title, items)
+            in viewed == null
+                ? const <(String, Iterable<({Studio studio, DateTime at})>)>[]
+                : [
+                    ('Hari ini', viewed.where((v) => v.at.dateOnly == today)),
+                    ('Sebelumnya', viewed.where((v) => v.at.dateOnly != today)),
+                  ])
           if (items.isNotEmpty)
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

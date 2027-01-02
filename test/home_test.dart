@@ -1,14 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:senada_studio/data/sample_studios.dart';
+import 'package:senada_studio/models/studio.dart';
 import 'package:senada_studio/pages/main_page.dart';
 
 import 'helpers.dart';
 
 void main() {
   test('harga diformat dengan titik ribuan', () {
-    expect(SampleStudios.gema.priceLabel, 'Rp120.000');
-    expect(SampleStudios.gema.shortPriceLabel, 'Rp120 rb');
+    const studio = Studio(id: 'a', name: 'A', pricePerHour: 120000);
+    expect(studio.priceLabel, 'Rp120.000');
+    expect(studio.shortPriceLabel, 'Rp120 rb');
   });
 
   testWidgets('menampilkan semua bagian Home', (tester) async {
@@ -29,13 +30,13 @@ void main() {
 
   testWidgets('tombol simpan bisa dinyalakan dan dimatikan', (tester) async {
     await pumpPage(tester, const MainPage());
-    final button = find.bySemanticsLabel('Simpan Gema Studio ke Favorit');
+    final button = find.bySemanticsLabel('Simpan Irama Space ke Favorit');
     bool? isSaved() => tester
         .widgetList<Semantics>(
           find.byWidgetPredicate(
             (w) =>
                 w is Semantics &&
-                w.properties.label == 'Simpan Gema Studio ke Favorit',
+                w.properties.label == 'Simpan Irama Space ke Favorit',
           ),
         )
         .single
@@ -45,10 +46,10 @@ void main() {
     expect(isSaved(), isFalse);
     await tester.ensureVisible(button);
     await tester.tap(button);
-    await tester.pump();
+    await settle(tester);
     expect(isSaved(), isTrue);
     await tester.tap(button);
-    await tester.pump();
+    await settle(tester);
     expect(isSaved(), isFalse);
   });
 

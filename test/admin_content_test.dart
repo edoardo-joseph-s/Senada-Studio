@@ -1,108 +1,99 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:senada_studio/admin/admin_state.dart';
-import 'package:senada_studio/admin/data/panel_content.dart';
 
-import 'admin_helpers.dart';
+import 'fake_panel.dart';
 
 void main() {
-  Future<void> tap(WidgetTester tester, Finder finder) async {
-    await tester.ensureVisible(finder);
-    await tester.tap(finder);
-    await tester.pumpAndSettle();
-  }
-
   testWidgets('banner kosong ditolak, banner lengkap tersimpan', (
     tester,
   ) async {
-    final admin = await pumpPanel(
+    final panel = await pumpPanel(
       tester,
       role: PanelRole.partner,
       path: '/banner/baru',
     );
     await tap(tester, find.text('Simpan'));
     expect(find.text('Wajib diisi.'), findsNWidgets(4));
-    expect(admin.banners, hasLength(3));
+    expect(panel.changes, isEmpty);
 
-    for (final (index, text) in ['Judul baru', 'Isi', 'Buka'].indexed) {
-      await tester.enterText(find.byType(EditableText).at(index + 1), text);
-    }
+    await tester.enterText(field('Judul singkat'), 'Judul baru');
+    await tester.enterText(field('Satu kalimat'), 'Isi');
+    await tester.enterText(field('Contoh: Lihat Slot'), 'Buka');
     await tap(tester, find.text('Pilih halaman'));
-    await tap(tester, find.text('Pesanan').last);
+    await tap(tester, find.text('Detail Studio – Melodi Hub').last);
     await tap(tester, find.text('Simpan'));
-    expect(admin.banners.last.title, 'Judul baru');
+    final (path, body) = panel.changes.single;
+    expect(path, 'PUT /panel/tim/konten/banner');
+    final banners = (body! as Json)['isi'] as List;
+    expect(banners, hasLength(2));
+    expect(banners.last['judul'], 'Judul baru');
+    expect(banners.last['tujuan'], 'studio/melodi');
   });
 
   testWidgets('batal edit nggak mengubah banner', (tester) async {
-    final admin = await pumpPanel(
+    final panel = await pumpPanel(
       tester,
       role: PanelRole.admin,
-      path: '/banner/slot-malam',
+      path: '/banner/0',
     );
-    await tester.enterText(find.byType(EditableText).at(1), 'Diganti');
+    await tester.enterText(field('Judul singkat'), 'Diganti');
     await tap(tester, find.text('Batal'));
-    expect(admin.banners.first.title, 'Masih ada slot malam ini');
-  });
-
-  testWidgets('jadwal promo bisa dibatalkan jadi draf', (tester) async {
-    final admin = await pumpPanel(
-      tester,
-      role: PanelRole.admin,
-      path: '/notifikasi/awal-tahun',
-    );
-    await tap(tester, find.text('Batalkan Jadwal'));
-    await tap(tester, find.text('Batalkan Jadwal').last);
-    expect(admin.promos.first.status, PromoStatus.draft);
+    expect(panel.changes, isEmpty);
+    expect(find.text('Masih ada slot malam ini'), findsOneWidget);
   });
 
   testWidgets('kebijakan terbit setelah dicek tim hukum', (tester) async {
-    final admin = await pumpPanel(
+    final panel = await pumpPanel(
       tester,
       role: PanelRole.admin,
       path: '/konten/syarat',
     );
+    await tester.enterText(find.byType(EditableText).last, 'Teks resmi.');
+    await tester.pump();
     await tap(tester, find.text('Terbitkan'));
-    await tap(tester, find.text('Terbitkan').last);
-    expect(admin.policies.first.published, isFalse);
+    await tap(tester, inDialog(find.text('Terbitkan')));
+    expect(panel.changes, isEmpty);
     await tap(tester, find.text('Teks sudah diperiksa tim hukum'));
-    await tap(tester, find.text('Terbitkan').last);
-    expect(admin.policies.first.published, isTrue);
-    expect(admin.policies.first.version, '1.0');
+    await tap(tester, inDialog(find.text('Terbitkan')));
+    expect(panel.changes.single.$2, {
+      'isi': [
+        {'judul': 'Booking', 'teks': 'Teks resmi.'},
+      ],
+      'versi': '1.0',
+    });
   });
 
-  testWidgets('tambah kategori menolak nama yang sudah ada', (tester) async {
-    final admin = await pumpPanel(tester, role: PanelRole.admin, path: '/area');
-    expect(admin.studiosIn('Jakarta Barat'), 5);
+  testWidgets('pilihan: nama dobel ditolak, yang dipakai nggak terhapus', (
+    tester,
+  ) async {
+    final panel = await pumpPanel(tester, role: PanelRole.admin, path: '/area');
     await tap(tester, find.text('Tambah Kategori'));
-    final field = find.descendant(
-      of: find.byType(Dialog),
-      matching: find.byType(EditableText),
-    );
-    await tester.enterText(field, 'podcast');
+    final name = inDialog(find.byType(EditableText));
+    await tester.enterText(name, 'podcast');
     await tester.pump();
     expect(find.text('Pilihan ini sudah ada.'), findsOneWidget);
-    await tester.enterText(field, 'Podcast Video');
+    await tester.enterText(name, 'Podcast Video');
     await tester.pump();
     await tap(tester, find.text('Tambah'));
-    expect(admin.categories['Podcast Video'], isTrue);
+    final saved = panel.changes.single.$2! as Json;
+    expect(saved['kategori'], ['Rehearsal', 'Podcast', 'Podcast Video']);
+    expect(saved['area'], ['Jakarta Barat', 'Depok']);
+
+    await tap(tester, find.text('Jakarta Barat'));
+    expect(find.byType(Dialog), findsNothing);
+    await tap(tester, find.text('Depok'));
+    await tap(tester, find.text('Hapus'));
+    expect((panel.changes.last.$2! as Json)['area'], ['Jakarta Barat']);
   });
 
-  for (final path in [
+  fits(PanelRole.admin, [
     '/banner',
-    '/banner/slot-malam',
-    '/notifikasi',
-    '/notifikasi?tab=promo',
-    '/notifikasi/awal-tahun',
-    '/notifikasi/libur-natal',
+    '/banner/0',
+    '/banner/9',
     '/konten',
+    '/konten/syarat',
     '/konten/privasi',
     '/area',
-  ]) {
-    testWidgets('$path muat di layar lebar dan sempit', (tester) async {
-      for (final size in const [Size(1440, 1000), Size(700, 900)]) {
-        await pumpPanel(tester, role: PanelRole.admin, path: path, size: size);
-        expect(tester.takeException(), isNull, reason: '$path $size');
-      }
-    });
-  }
+  ]);
 }

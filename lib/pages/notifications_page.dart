@@ -1,142 +1,52 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../data/sample_studios.dart';
 import '../models/dates.dart';
-import '../models/order.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/app_page.dart';
 import '../widgets/overlays.dart';
+import 'help_page.dart';
 import 'navigation.dart';
 
-typedef _Notice = ({
-  String icon,
-  String title,
-  String text,
-  DateTime at,
-  bool isNew,
-  VoidCallback onTap,
-});
-
-class NotificationsPage extends StatelessWidget {
+class NotificationsPage extends StatefulWidget {
   const NotificationsPage({super.key});
 
-  /// shortcut: daftar contoh dari design, belum bertambah waktu ada kejadian
-  /// baru. Ganti dengan notifikasi dari server.
-  List<_Notice> _notices(BuildContext context) {
-    final orders = context.app.orders;
-    void open(String code, [void Function(Order)? action]) {
-      final order = orders.where((o) => o.code == code).firstOrNull;
-      if (order != null) (action ?? context.openOrder)(order);
-    }
+  @override
+  State<NotificationsPage> createState() => _NotificationsPageState();
+}
 
-    return [
-      (
-        icon: 'bell',
-        title: 'Booking kamu 3 hari lagi',
-        text:
-            'Senada Studio Kemang, Rabu 30 Des jam 19:00. Jadwal bisa diubah '
-            'sampai 29 Des.',
-        at: DateTime(2026, 12, 27, 8),
-        isNew: true,
-        onTap: () => open('SND-3012-112'),
-      ),
-      (
-        icon: 'document',
-        title: 'Syarat & Ketentuan diperbarui',
-        text:
-            'Ada perubahan biaya layanan dan aturan booking. Berlaku mulai '
-            '4 Januari 2027.',
-        at: DateTime(2026, 12, 27, 7),
-        isNew: false,
-        onTap: context.openTerms,
-      ),
-      (
-        icon: 'document',
-        title: 'Jadwal diubah tim Senada',
-        text:
-            'Sesuai permintaanmu, booking di Senada Studio Kemang pindah ke '
-            'Rabu, 30 Des jam 19:00.',
-        at: DateTime(2026, 12, 26),
-        isNew: false,
-        onTap: () => open('SND-3012-112'),
-      ),
-      (
-        icon: 'document',
-        title: 'Booking dibatalkan studio',
-        text:
-            'Irama Space nggak bisa dipakai 28 Des. Isi rekening biar '
-            'Rp295.600 kembali.',
-        at: DateTime(2026, 12, 26),
-        isNew: false,
-        onTap: () => open(
-          'SND-2812-044',
-          (order) => order.refund?.account == null
-              ? context.openRefund(order)
-              : context.openOrder(order),
-        ),
-      ),
-      (
-        icon: 'document',
-        title: 'Pembayaran berhasil',
-        text:
-            'Booking SND-3012-112 di Senada Studio Kemang sudah dikonfirmasi.',
-        at: DateTime(2026, 12, 25),
-        isNew: false,
-        onTap: () => open('SND-3012-112'),
-      ),
-      (
-        icon: 'document',
-        title: 'Libur Natal, tetap latihan',
-        text: 'Akustika Space buka 25 Desember. Pencet buat lihat studionya.',
-        at: DateTime(2026, 12, 24),
-        isNew: false,
-        onTap: () => context.openStudio(SampleStudios.akustika),
-      ),
-      (
-        icon: 'star_outline',
-        title: 'Gimana sesi kamu?',
-        text: 'Kasih ulasan buat sesi kamu di Akustika Space Kemanggisan.',
-        at: DateTime(2026, 12, 21),
-        isNew: false,
-        onTap: () => open(
-          'SND-2012-041',
-          (order) => order.review == null
-              ? context.writeReview(order)
-              : context.openMyReviews(),
-        ),
-      ),
-      (
-        icon: 'document',
-        title: 'Kamu ditandai tidak datang',
-        text:
-            'Booking SND-0612-022 lewat batas telat 15 menit, jadi nggak ada '
-            'refund.',
-        at: DateTime(2026, 12, 6),
-        isNew: false,
-        onTap: () => open('SND-0612-022'),
-      ),
-      (
-        icon: 'clock',
-        title: 'Refund sudah masuk',
-        text: 'Rp333.000 dari booking 28 Nov sudah balik ke rekening kamu.',
-        at: DateTime(2026, 12, 3),
-        isNew: false,
-        onTap: () => open('SND-2811-063'),
-      ),
-    ];
+class _NotificationsPageState extends State<NotificationsPage> {
+  late AppState _app;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _app = context.app;
+  }
+
+  /// Baru dianggap dibaca sesudah halamannya ditutup, supaya tandanya sempat
+  /// terlihat.
+  @override
+  void dispose() {
+    _app.markNoticesRead().ignore();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final app = context.app;
     final today = app.now().dateOnly;
-    final notices = app.signedIn ? _notices(context) : const <_Notice>[];
+    final loaded = app.notices;
+    // Dimuat dari sekarang, dipakai waktu notifikasinya ditekan.
+    app.orders;
+    final notices = loaded ?? const <Notice>[];
     return AppPage(
       title: 'Notifikasi',
       padding: const EdgeInsets.only(top: AppSpace.sm, bottom: AppSpace.xl),
-      empty: notices.isEmpty
+      empty: loaded == null
+          ? LoadState(app.errorOf('/akun/notifikasi'), onRetry: app.touch)
+          : notices.isEmpty
           ? const EmptyState(
               icon: 'bell',
               title: 'Belum ada notifikasi',
@@ -184,22 +94,33 @@ class NotificationsPage extends StatelessWidget {
 class _NoticeRow extends StatelessWidget {
   const _NoticeRow(this.notice, {required this.isToday});
 
-  final _Notice notice;
+  final Notice notice;
   final bool isToday;
+
+  void _open(BuildContext context) {
+    final code = notice.orderCode;
+    if (code == null) {
+      context.push(const HelpPage());
+      return;
+    }
+    final order = context.app.orders?.where((o) => o.code == code).firstOrNull;
+    // Pesanannya belum termuat.
+    if (order == null) return context.openOrders();
+    final refund = order.refund;
+    refund != null && (refund.account == null || refund.onHold)
+        ? context.openRefund(order)
+        : context.openOrder(order);
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final caption = AppText.caption.copyWith(color: colors.textSecondary);
-    final unread =
-        notice.isNew && !context.app.readNotifications.contains(notice.title);
+    final unread = notice.unread;
     return Material(
       color: unread ? colors.surface : colors.background,
       child: InkWell(
-        onTap: () {
-          context.app.markRead(notice.title);
-          notice.onTap();
-        },
+        onTap: () => _open(context),
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpace.screen,
@@ -218,7 +139,10 @@ class _NoticeRow extends StatelessWidget {
                   shape: BoxShape.circle,
                   border: Border.all(color: colors.border),
                 ),
-                child: AppIcon(notice.icon, color: colors.textPrimary),
+                child: AppIcon(
+                  notice.orderCode == null ? 'chat' : 'document',
+                  color: colors.textPrimary,
+                ),
               ),
               Expanded(
                 child: Column(

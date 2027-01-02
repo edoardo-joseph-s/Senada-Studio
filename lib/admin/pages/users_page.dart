@@ -8,6 +8,7 @@ import '../admin_state.dart';
 import '../csv.dart';
 import '../data/panel_partners.dart';
 import '../widgets/booking_parts.dart';
+import '../widgets/members.dart';
 import '../widgets/panel_dialog.dart';
 import '../widgets/panel_parts.dart';
 import '../widgets/panel_table.dart';
@@ -20,11 +21,7 @@ class UserStatus extends StatelessWidget {
   @override
   Widget build(BuildContext context) => StatusDot(
     user.status,
-    user.blockReason != null
-        ? StatusKind.failed
-        : user.verified
-        ? StatusKind.success
-        : StatusKind.waiting,
+    user.blockReason != null ? StatusKind.failed : StatusKind.success,
   );
 }
 
@@ -37,7 +34,6 @@ class UsersPage extends StatefulWidget {
 
 class _UsersPageState extends State<UsersPage> {
   static const _all = 'Semua';
-  static const _deleted = 'Akun dihapus';
 
   String _tab = _all;
   String _query = '';
@@ -53,12 +49,6 @@ class _UsersPageState extends State<UsersPage> {
             ))
           user,
     ];
-    String last(PanelUser user) {
-      final dates = admin.bookingsOf(user).map((b) => b.bookedAt).toList()
-        ..sort();
-      return dates.isEmpty ? '—' : dates.last.dateLabel;
-    }
-
     return PanelScaffold(
       title: 'Pengguna',
       area: PanelArea.users,
@@ -67,128 +57,63 @@ class _UsersPageState extends State<UsersPage> {
           start: [
             FilterTabs(
               {
-                for (final tab in [
-                  _all,
-                  'Belum verifikasi',
-                  'Diblokir',
-                  _deleted,
-                ])
-                  tab: tab,
+                for (final tab in [_all, 'Aktif', 'Diblokir']) tab: tab,
               },
               selected: _tab,
               onSelected: (tab) => setState(() => _tab = tab),
             ),
           ],
           end: [
-            if (_tab != _deleted)
-              CsvButton(
-                'pengguna',
-                rows: () => [
-                  ['Nama', 'Email', 'Masuk lewat', 'Booking', 'Status'],
-                  for (final user in shown)
-                    [
-                      user.name,
-                      user.email,
-                      user.via,
-                      admin.bookingsOf(user).length,
-                      user.status,
-                    ],
-                ],
-              ),
-          ],
-        ),
-        if (_tab == _deleted)
-          const _DeletedAccounts()
-        else ...[
-          ToolRow(
-            start: [
-              PanelSearch(
-                hint: 'Nama atau email',
-                onChanged: (text) => setState(() => _query = text),
-              ),
-            ],
-          ),
-          if (shown.isEmpty)
-            const EmptyPanel(
-              icon: 'profile',
-              title: 'Pengguna nggak ketemu',
-              text: 'Coba ganti kata kunci atau filternya.',
-            )
-          else
-            PanelTable(
-              noun: 'pengguna',
-              pageSize: 8,
-              columns: const [
-                PanelColumn('Pengguna'),
-                PanelColumn('Masuk lewat', width: 120),
-                PanelColumn('Booking', width: 80, end: true),
-                PanelColumn('Terakhir booking', width: 130),
-                PanelColumn('Status', width: 160),
-              ],
-              rows: [
+            CsvButton(
+              'pengguna',
+              rows: () => [
+                ['Nama', 'Email', 'Nomor HP', 'Bergabung', 'Status'],
                 for (final user in shown)
-                  PanelRow([
-                    TwoLines(user.name, user.email),
-                    user.via,
-                    '${admin.bookingsOf(user).length}',
-                    last(user),
-                    UserStatus(user),
-                  ], onTap: () => context.open('/pengguna/${user.email}')),
+                  [
+                    user.name,
+                    user.email,
+                    user.phone,
+                    user.joined.dateLabel,
+                    user.status,
+                  ],
               ],
             ),
-        ],
-      ],
-    );
-  }
-}
-
-class _DeletedAccounts extends StatelessWidget {
-  const _DeletedAccounts();
-
-  @override
-  Widget build(BuildContext context) {
-    final total = leaveReasons.values.reduce((a, b) => a + b);
-    return TwoColumns(
-      main: [
-        PanelTable(
-          columns: const [
-            PanelColumn('Akun', width: 130),
-            PanelColumn('Alasan'),
-            PanelColumn('Dihapus', width: 120),
-            PanelColumn('Data pribadi', width: 150),
-          ],
-          rows: [
-            for (final (account, reason, date, done) in deletedAccounts)
-              PanelRow([
-                PanelText(account, strong: true),
-                reason,
-                date,
-                done
-                    ? const StatusDot('Terhapus', StatusKind.success)
-                    : const StatusDot('Sedang dihapus', StatusKind.waiting),
-              ]),
           ],
         ),
-        const PanelNote(
-          'Nama, email, dan nomor HP dihapus. Catatan transaksi tetap '
-          'disimpan karena wajib.',
-        ),
-      ],
-      side: [
-        PanelCard(
-          title: 'Kenapa orang pergi',
-          text: '$total akun, Des 2026',
-          children: [
-            for (final (index, MapEntry(key: reason, value: count))
-                in leaveReasons.entries.indexed)
-              ProgressRow(
-                reason,
-                '$count',
-                count / (leaveReasons.values.first * 1.2),
-                accent: index == 0,
-              ),
+        ToolRow(
+          start: [
+            PanelSearch(
+              hint: 'Nama atau email',
+              onChanged: (text) => setState(() => _query = text),
+            ),
           ],
         ),
+        if (shown.isEmpty)
+          const EmptyPanel(
+            icon: 'profile',
+            title: 'Pengguna nggak ketemu',
+            text: 'Coba ganti kata kunci atau filternya.',
+          )
+        else
+          PanelTable(
+            noun: 'pengguna',
+            pageSize: 8,
+            columns: const [
+              PanelColumn('Pengguna'),
+              PanelColumn('Nomor HP', width: 140),
+              PanelColumn('Bergabung', width: 130),
+              PanelColumn('Status', width: 160),
+            ],
+            rows: [
+              for (final user in shown)
+                PanelRow([
+                  TwoLines(user.name, user.email),
+                  user.phone.isEmpty ? '—' : user.phone,
+                  user.joined.dateLabel,
+                  UserStatus(user),
+                ], onTap: () => context.open('/pengguna/${user.email}')),
+            ],
+          ),
       ],
     );
   }
@@ -199,8 +124,29 @@ class UserDetailPage extends StatelessWidget {
 
   final String email;
 
-  Future<void> _block(BuildContext context, PanelUser user) async {
+  Future<void> _setBlocked(
+    BuildContext context,
+    PanelUser user, {
+    String? reason,
+  }) async {
     final admin = context.admin;
+    final saved = await context.attempt(
+      () => admin.act(
+        'POST',
+        '/pengguna/${user.uid}/blokir',
+        const {'users'},
+        {'blokir': reason != null, 'alasan': ?reason},
+      ),
+    );
+    if (!saved || !context.mounted) return;
+    context.toast(
+      reason == null
+          ? 'Blokir dibuka, pengguna bisa masuk lagi'
+          : 'Pengguna diblokir',
+    );
+  }
+
+  Future<void> _block(BuildContext context, PanelUser user) async {
     const reasons = [
       'Promosi atau spam',
       'Penipuan pembayaran',
@@ -233,16 +179,10 @@ class UserDetailPage extends StatelessWidget {
       ],
     );
     if (!confirmed || !context.mounted) return;
-    admin.act('Memblokir pengguna ${user.name}', 'Pengguna', () {
-      user
-        ..blockReason = reason
-        ..blockedBy = '${admin.account!.name}, ${admin.now().dateLabel}';
-    });
-    context.toast('Pengguna diblokir');
+    await _setBlocked(context, user, reason: reason);
   }
 
   Future<void> _unblock(BuildContext context, PanelUser user) async {
-    final admin = context.admin;
     final confirmed = await showPanelDialog(
       context,
       title: 'Buka blokir akun ini?',
@@ -254,18 +194,13 @@ class UserDetailPage extends StatelessWidget {
       ],
     );
     if (!confirmed || !context.mounted) return;
-    admin.act(
-      'Membuka blokir ${user.name}',
-      'Pengguna',
-      () => user.blockReason = null,
-    );
-    context.toast('Blokir dibuka, pengguna bisa masuk lagi');
+    await _setBlocked(context, user);
   }
 
   @override
   Widget build(BuildContext context) {
     final admin = context.admin;
-    final user = admin.users.where((u) => u.email == email).firstOrNull;
+    final user = admin.user(email);
     if (user == null) {
       return PanelScaffold(
         title: 'Pengguna nggak ketemu',
@@ -287,10 +222,8 @@ class UserDetailPage extends StatelessWidget {
     }
     VoidCallback? edit(VoidCallback action) =>
         context.ifCanEdit(PanelArea.users, action);
-    final bookings = admin.bookingsOf(user);
-    final review = admin.reviews
-        .where((r) => r.author == user.name)
-        .firstOrNull;
+    final bookings = admin.bookingsOf(user.uid);
+    final review = admin.reviews().where((r) => r.uid == user.uid).firstOrNull;
     final blocked = user.blockReason != null;
     return PanelScaffold(
       title: user.name,
@@ -348,36 +281,17 @@ class UserDetailPage extends StatelessWidget {
               spacing: AppSpace.md,
               children: [
                 InfoRow('Email', user.email),
-                const InfoRow('Nomor HP', '0812-xxxx-xxxx'),
-                InfoRow('Masuk lewat', user.via),
+                InfoRow('Nomor HP', user.phone.isEmpty ? '—' : user.phone),
                 InfoRow('Bergabung', user.joined.dateLabel),
-                InfoRow('Email terverifikasi', user.verified ? 'Ya' : 'Belum'),
               ],
             ),
             PanelCard(
               title: 'Tindakan',
               spacing: AppSpace.md,
               children: [
-                if (!user.verified)
-                  PanelButton.outline(
-                    'Kirim Ulang Verifikasi',
-                    onPressed: edit(() {
-                      admin.act(
-                        'Mengirim ulang verifikasi ${user.name}',
-                        'Pengguna',
-                      );
-                      context.toast('Email verifikasi dikirim ulang');
-                    }),
-                  ),
                 PanelButton.outline(
                   'Kirim Tautan Kata Sandi',
-                  onPressed: edit(() {
-                    admin.act(
-                      'Mengirim tautan kata sandi ${user.name}',
-                      'Pengguna',
-                    );
-                    context.toast('Tautan kata sandi terkirim');
-                  }),
+                  onPressed: edit(() => sendPasswordLink(context, user.email)),
                 ),
                 blocked
                     ? PanelButton.outline(

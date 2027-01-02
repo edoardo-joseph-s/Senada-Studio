@@ -5,6 +5,7 @@ import '../theme/app_theme.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_page.dart';
 import '../widgets/app_text_field.dart';
+import '../widgets/device.dart';
 import '../widgets/menu_row.dart';
 import '../widgets/overlays.dart';
 import 'profile_page.dart';
@@ -34,24 +35,25 @@ class _EditProfilePageState extends State<EditProfilePage> {
     super.dispose();
   }
 
-  bool get _phoneValid {
-    final text = _phone!.text.trim();
-    final digits = text.replaceAll(RegExp(r'\D'), '').length;
-    return RegExp(r'^\+?[\d\- ]+$').hasMatch(text) &&
-        digits >= 9 &&
-        digits <= 15;
-  }
+  String get _digits => _phone!.text.replaceAll(RegExp(r'[\s-]'), '');
 
-  void _save() {
-    context.app.updateProfile(
-      name: _name!.text.trim(),
-      phone: _phone!.text.trim(),
+  /// Sama dengan pemeriksaan di server. Boleh kosong selama belum pernah diisi.
+  bool get _phoneValid =>
+      RegExp(r'^(\+62|0)8\d{7,12}$').hasMatch(_digits) ||
+      _digits.isEmpty && context.app.phone.isEmpty;
+
+  Future<void> _save() async {
+    final saved = await context.attempt(
+      () => context.app.updateProfile({
+        'nama': _name!.text.trim(),
+        if (_digits.isNotEmpty) 'noHp': _digits,
+      }),
     );
+    if (!saved || !mounted) return;
     Navigator.pop(context);
     context.toast('Profil diperbarui');
   }
 
-  /// shortcut: memakai foto contoh, tambah image_picker untuk foto asli.
   Future<void> _changePhoto() async {
     final choice = await showAppSheet<String>(
       context,
@@ -75,12 +77,17 @@ class _EditProfilePageState extends State<EditProfilePage> {
       ),
     );
     if (choice == null || !mounted) return;
+    final app = context.app;
     if (choice == 'Hapus foto') {
-      context.app.setPhoto(null);
-    } else {
-      context.app.setPhoto('assets/images/home/melodi_hub.jpg');
-      context.toast('Foto profil diperbarui');
+      await context.attempt(() => app.updateProfile({'foto': null}));
+      return;
     }
+    final bytes = await pickPhoto(context, camera: choice == 'Ambil foto');
+    if (bytes == null || !mounted) return;
+    final saved = await context.attempt(
+      () async => app.updateProfile({'foto': await app.uploadPhoto(bytes)}),
+    );
+    if (saved && mounted) context.toast('Foto profil diperbarui');
   }
 
   @override
@@ -130,7 +137,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
               controller: _phone,
               maxLength: 20,
               keyboardType: TextInputType.phone,
-              help: _phoneValid ? null : 'Nomor HP harus 9–15 angka.',
+              help: _phoneValid ? null : 'Contoh: 0812-3456-7890.',
               onChanged: (_) => setState(() {}),
             ),
           ],

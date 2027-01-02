@@ -41,24 +41,30 @@ class _ReschedulePageState extends State<ReschedulePage> {
       ),
     );
     if (!confirmed || !mounted) return;
-    try {
-      context.app.reschedule(order, start);
-      context.openResult(_RescheduledPage(order));
-    } on BookingError {
-      setState(() => _hour = null);
-      context.toast('Slot ini baru saja terisi, pilih jam lain', icon: 'info');
-    }
+    Order? moved;
+    await context.attempt(() async {
+      moved = await context.app.reschedule(order, start);
+    });
+    if (!mounted) return;
+    if (moved != null) return context.openResult(_RescheduledPage(moved!));
+    setState(() => _hour = null);
+    context.app.touch({'slots'});
   }
 
   List<(String, String)> _change(DateTime start) => [
     ('Jadwal lama', '${order.start.dayMonth} · ${order.timeRange}'),
-    ('Jadwal baru', '${start.dayMonth} · ${timeRangeFrom(start)}'),
+    (
+      'Jadwal baru',
+      '${start.dayMonth} · ${timeRangeOf(start, order.pricing.hours)}',
+    ),
   ];
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final today = context.app.now().dateOnly;
+    final app = context.app;
+    final today = app.now().dateOnly;
+    final day = app.schedule(order.studio, _date);
     final picked = _hour == null ? null : _date.add(Duration(hours: _hour!));
     final start = picked == order.start ? null : picked;
     return AppPage(
@@ -100,22 +106,22 @@ class _ReschedulePageState extends State<ReschedulePage> {
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen),
           child: StudioSummary(
             order.studio,
-            detail: '${order.roomLabel} · $sessionHours jam',
+            detail: '${order.roomLabel} · ${order.pricing.hours} jam',
           ),
         ),
         CalendarPicker(
           selected: _date,
           first: today.addDays(1),
-          last: today.addDays(maxDaysAhead),
+          last: today.addDays(app.rules?.maxDaysAhead ?? 7),
           onChanged: (value) => setState(() {
             _date = value;
             _hour = null;
           }),
         ),
         SlotPicker(
-          studio: order.studio,
-          room: order.room,
-          date: _date,
+          day: day,
+          error: app.scheduleError(order.studio, _date),
+          roomId: order.roomId,
           start: _hour,
           moving: order,
           onChanged: (hour) => setState(() => _hour = hour),

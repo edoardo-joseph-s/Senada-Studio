@@ -5,6 +5,7 @@ import '../pages/navigation.dart';
 import '../theme/app_theme.dart';
 import 'bookmark_button.dart';
 import 'rating_label.dart';
+import 'review_card.dart';
 
 /// Baris studio dengan foto kecil, untuk daftar vertikal.
 class StudioRow extends StatelessWidget {
@@ -26,16 +27,7 @@ class StudioRow extends StatelessWidget {
           children: [
             Opacity(
               opacity: studio.isClosed ? 0.5 : 1,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadius.tag),
-                child: Image.asset(
-                  studio.photo,
-                  width: 64,
-                  height: 64,
-                  fit: BoxFit.cover,
-                  excludeFromSemantics: true,
-                ),
-              ),
+              child: PhotoThumb(studio.photo),
             ),
             const SizedBox(width: AppSpace.md),
             Expanded(
@@ -51,7 +43,11 @@ class StudioRow extends StatelessWidget {
                   ),
                   Text(
                     subtitle ??
-                        '${studio.room} · ${studio.area} · ${studio.distanceLabel}',
+                        [
+                          studio.room,
+                          studio.area,
+                          ?studio.distanceLabel,
+                        ].join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppText.caption.copyWith(

@@ -21,17 +21,15 @@ class SupportPage extends StatefulWidget {
 
 class _SupportPageState extends State<SupportPage> {
   var _tab = TicketStatus.open;
-  SupportTicket? _selected;
+  String? _selected;
 
   @override
   Widget build(BuildContext context) {
     final admin = context.admin;
-    final canEdit = admin.access(PanelArea.users) == PanelAccess.edit;
-    final tickets = admin.tickets.where((t) => t.status == _tab).toList()
-      ..sort((a, b) => a.time.compareTo(b.time));
-    final selected = tickets.contains(_selected)
-        ? _selected
-        : tickets.firstOrNull;
+    final tickets = admin.tickets(_tab);
+    final selected =
+        tickets.where((t) => t.id == _selected).firstOrNull ??
+        tickets.firstOrNull;
     return PanelScaffold(
       title: 'Bantuan',
       area: PanelArea.users,
@@ -42,7 +40,7 @@ class _SupportPageState extends State<SupportPage> {
               {
                 for (final status in TicketStatus.values)
                   status: status == TicketStatus.open
-                      ? '${status.label} (${admin.openTickets})'
+                      ? '${status.label} (${admin.tickets(TicketStatus.open).length})'
                       : status.label,
               },
               selected: _tab,
@@ -50,13 +48,8 @@ class _SupportPageState extends State<SupportPage> {
             ),
           ],
           end: [
-            if (selected != null && canEdit)
-              PanelDropdown(
-                supportHandlers,
-                selected: selected.handler,
-                onSelected: (handler) =>
-                    admin.change(() => selected.handler = handler),
-              ),
+            if (selected?.handler case final handler?)
+              PanelText('Terakhir dibalas $handler', muted: true),
           ],
         ),
         if (selected == null)
@@ -78,12 +71,12 @@ class _SupportPageState extends State<SupportPage> {
                     _TicketTile(
                       ticket,
                       selected: ticket == selected,
-                      onTap: () => setState(() => _selected = ticket),
+                      onTap: () => setState(() => _selected = ticket.id),
                     ),
                 ],
               ),
             ],
-            main: [_TicketCard(selected, key: ValueKey(selected))],
+            main: [_TicketCard(selected, key: ValueKey(selected.id))],
           ),
       ],
     );
@@ -187,42 +180,55 @@ class _TicketCardState extends State<_TicketCard> {
     });
   }
 
-  void _send() {
-    final ticket = widget.ticket;
-    context.admin.act('Membalas pesan ${ticket.name}', 'Bantuan', () {
-      ticket
-        ..replies.add(_reply.trim())
-        ..status = TicketStatus.progress;
+  Future<void> _submit({bool done = false}) async {
+    final admin = context.admin;
+    final sent = await context.attempt(
+      () => admin.act(
+        'POST',
+        '/bantuan/${widget.ticket.id}',
+        const {'percakapan'},
+        {'pesan': _reply.trim(), 'selesai': done},
+      ),
+    );
+    if (!sent || !mounted) return;
+    context.toast(done ? 'Pesan ditandai selesai' : 'Balasan terkirim');
+    setState(() {
+      _reply = '';
+      _filled++;
     });
-    context.toast('Balasan terkirim');
   }
 
   /// Booking, refund, atau akun yang berhubungan dengan pesannya.
   Widget _related() {
     final admin = context.admin;
     final ticket = widget.ticket;
-    final booking = admin.booking(ticket.code);
-    final refund = booking == null ? null : admin.refundOf(booking);
-    final user = admin.users.where((u) => u.email == ticket.email).firstOrNull;
+    final booking = switch (ticket.code) {
+      final code? => admin.booking(code),
+      null => null,
+    };
+    final refund = booking?.refund;
     final (title, text, button, path) = refund != null
         ? (
             '${booking!.code} · Refund ${rupiah(refund.amount)}',
             refund.status == RefundStatus.sent
                 ? 'Sudah dikirim ${refund.sentAt!.dateLabel}'
-                : 'Belum dikirim, batasnya ${refund.due.dateLabel}',
+                : switch (refund.due) {
+                    final due? => 'Belum dikirim, batasnya ${due.dateLabel}',
+                    null => 'Menunggu rekening penyewa',
+                  },
             'Buka Refund',
             '/refund/${booking.code}',
           )
         : booking != null
         ? (
-            '${booking.code} · ${booking.statusLabel}',
+            '${booking.code} · ${booking.status.label}',
             '${booking.start.weekdayDayMonth} · ${booking.timeRange}',
             'Buka Booking',
             '/booking/${booking.code}',
           )
         : (
             ticket.email,
-            user?.status ?? 'Belum punya akun',
+            admin.user(ticket.email)?.status ?? 'Akunnya sudah nggak ada',
             'Buka Pengguna',
             '/pengguna/${ticket.email}',
           );
@@ -245,14 +251,14 @@ class _TicketCardState extends State<_TicketCard> {
     );
   }
 
-  Widget _bubble(String title, String text, [String? time]) => SummaryBox([
+  Widget _bubble(String title, String text, String time) => SummaryBox([
     Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpace.xs,
       children: [
         PanelText(title, strong: true),
         PanelText(text),
-        if (time != null) PanelCaption(time),
+        PanelCaption(time),
       ],
     ),
   ]);
@@ -264,22 +270,23 @@ class _TicketCardState extends State<_TicketCard> {
     final canEdit = admin.access(PanelArea.users) == PanelAccess.edit;
     return PanelCard(
       title: ticket.name,
-      text: 'Lewat Hubungi Kami di aplikasi',
+      text: ticket.title,
       children: [
-        _bubble(
-          ticket.title,
-          ticket.text,
-          '${ticket.time.longLabel}, ${ticket.time.timeLabel}',
-        ),
+        for (final message in ticket.messages)
+          _bubble(
+            message.author,
+            message.text,
+            '${message.at.longLabel}, ${message.at.timeLabel}',
+          ),
         _related(),
-        for (final reply in ticket.replies) _bubble('Balasan tim', reply),
         if (canEdit && ticket.status != TicketStatus.done) ...[
           PanelField(
             'Balasan',
-            key: ValueKey((_filled, ticket.replies.length)),
+            key: ValueKey(_filled),
             text: _reply,
             hint: 'Tulis balasan',
             lines: 4,
+            maxLength: 1000,
             onChanged: (text) => setState(() => _reply = text),
           ),
           ToolRow(
@@ -294,18 +301,11 @@ class _TicketCardState extends State<_TicketCard> {
               if (ticket.status == TicketStatus.progress)
                 PanelButton.outline(
                   'Tandai Selesai',
-                  onPressed: () {
-                    admin.act(
-                      'Menyelesaikan pesan ${ticket.name}',
-                      'Bantuan',
-                      () => ticket.status = TicketStatus.done,
-                    );
-                    context.toast('Pesan ditandai selesai');
-                  },
+                  onPressed: () => _submit(done: true),
                 ),
               PanelButton(
                 'Kirim Balasan',
-                onPressed: _reply.trim().isEmpty ? null : _send,
+                onPressed: _reply.trim().isEmpty ? null : _submit,
               ),
             ],
           ),

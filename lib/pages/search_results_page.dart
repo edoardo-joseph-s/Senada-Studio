@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../data/sample_studios.dart';
 import '../models/search_filter.dart';
 import '../models/studio.dart';
+import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_chip.dart';
 import '../widgets/app_icon.dart';
@@ -18,12 +18,10 @@ class SearchResultsPage extends StatefulWidget {
     super.key,
     required this.query,
     this.filter = const SearchFilter(),
-    this.fetch = SampleStudios.fetch,
   });
 
   final String query;
   final SearchFilter filter;
-  final Future<List<Studio>> Function() fetch;
 
   @override
   State<SearchResultsPage> createState() => _SearchResultsPageState();
@@ -31,7 +29,6 @@ class SearchResultsPage extends StatefulWidget {
 
 class _SearchResultsPageState extends State<SearchResultsPage> {
   late SearchFilter _filter = widget.filter;
-  late Future<List<Studio>> _studios = widget.fetch();
 
   Future<void> _openFilter(List<Studio> studios) async {
     final filter = await showFilterSheet(
@@ -44,32 +41,14 @@ class _SearchResultsPageState extends State<SearchResultsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder(
-      future: _studios,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const AppPage(
-            title: 'Hasil Pencarian',
-            children: [_Skeleton()],
-          );
-        }
-        if (snapshot.hasError) {
-          return AppPage(
-            title: 'Hasil Pencarian',
-            empty: EmptyState(
-              icon: 'warning',
-              title: 'Daftar belum bisa dimuat',
-              message: 'Cek koneksi internetmu, lalu coba lagi.',
-              action: 'Coba Lagi',
-              onAction: () => setState(() {
-                _studios = widget.fetch();
-              }),
-            ),
-            children: const [],
-          );
-        }
-        return _results(context, snapshot.data!);
-      },
+    final app = context.app;
+    final studios = app.studios;
+    if (studios != null) return _results(context, studios);
+    final error = app.studiosError;
+    return AppPage(
+      title: 'Hasil Pencarian',
+      empty: error == null ? null : LoadState(error, onRetry: app.touch),
+      children: [if (error == null) const _Skeleton()],
     );
   }
 
@@ -102,7 +81,10 @@ class _SearchResultsPageState extends State<SearchResultsPage> {
                         HorizontalList(
                           gap: AppSpace.sm,
                           children: [
-                            for (final category in studioCategories)
+                            for (final category in [
+                              allCategories,
+                              ...context.app.choices('kategori'),
+                            ])
                               AppChip(
                                 label: category,
                                 selected: category == _filter.category,

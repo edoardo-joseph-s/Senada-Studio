@@ -53,3 +53,7 @@ app.*.map.json
 
 # Claude Code local files
 /.claude/
+
+/backend/serviceAccount*.json
+/backend/.env
+/backend/node_modules/

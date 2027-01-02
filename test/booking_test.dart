@@ -1,141 +1,148 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:senada_studio/data/sample_studios.dart';
 import 'package:senada_studio/models/dates.dart';
 import 'package:senada_studio/models/order.dart';
+import 'package:senada_studio/models/studio.dart';
 import 'package:senada_studio/pages/main_page.dart';
 import 'package:senada_studio/pages/payment_page.dart';
 import 'package:senada_studio/pages/schedule_page.dart';
-import 'package:senada_studio/state/app_state.dart';
 
+import 'fake_server.dart';
 import 'helpers.dart';
 
 void main() {
-  const studio = SampleStudios.akustika;
-  final today = DateTime(2026, 12, 27);
-  late DateTime now;
-  late AppState app;
-
-  setUp(() {
-    now = DateTime(2026, 12, 27, 9, 41);
-    app = AppState(clock: () => now);
-  });
-  tearDown(() => app.dispose());
-
-  Order book([int hour = 14]) =>
-      app.createOrder(studio, 'Room 1', today.add(Duration(hours: hour)), '');
+  const studio = Studio(id: 'akustika', name: 'Akustika Space');
+  late FakeServer server;
+  setUp(() => server = FakeServer());
 
   test('harga dan tanggal sesuai design', () {
-    expect(const Pricing(150000).total, 340000);
-    expect(const Pricing(225000).total, 506500);
-    expect(today.longLabel, 'Minggu, 27 Des 2026');
-    expect(timeRangeFrom(DateTime(2026, 12, 27, 14)), '14:00–16:00');
+    final rules = Rules.fromJson(server.aturan);
+    expect(rules.priceOf(150000).total, 340000);
+    expect(rules.priceOf(225000).total, 506500);
+    expect(DateTime(2026, 12, 27).longLabel, 'Minggu, 27 Des 2026');
+    expect(timeRangeOf(DateTime(2026, 12, 27, 14), 2), '14:00–16:00');
+  });
+
+  test('waktu server selalu tampil dalam WIB', () {
+    expect(
+      wib(DateTime.utc(2026, 12, 26, 18, 30).millisecondsSinceEpoch),
+      DateTime(2026, 12, 27, 1, 30),
+    );
   });
 
   test('sesi selalu dua jam yang kosong', () {
-    int? start(int hour) => app.sessionStart(studio, 'Room 1', today, hour);
+    final day = DaySchedule.fromJson({
+      'buka': 10,
+      'tutup': 22,
+      'durasiJam': 2,
+      'rooms': [
+        {
+          'id': 'a',
+          'penuh': [10, 11, 17, 19, 20],
+          'jamMulai': [12, 13, 14, 15],
+        },
+      ],
+    });
+    int? start(int hour, {Order? moving}) =>
+        day.sessionStart('a', hour, moving: moving);
     expect(start(10), isNull);
     expect(start(14), 14);
-    // 17:00 penuh dan 22:00 tutup, jadi mundur satu jam.
+    // 17:00 penuh, jadi mundur satu jam.
     expect(start(16), 15);
-    expect(start(21), 20);
-    book();
-    expect(start(14), isNull);
-    expect(app.sessionStart(studio, 'Room 2', today, 14), 14);
-  });
-
-  test('slot yang sama tidak bisa dipesan dua kali', () {
-    book();
-    expect(book, throwsA(BookingError.slotTaken));
-    app.blocked = true;
-    expect(() => book(18), throwsA(BookingError.blocked));
-  });
-
-  test('bayar telat aktif lagi cuma kalau slotnya masih kosong', () {
-    final late = book();
-    app.setStatus(late, OrderStatus.expired);
-    final other = book();
-    app.setStatus(late, OrderStatus.checking);
-    app.checkLatePayment(late);
-    expect(late.status, OrderStatus.cancelled);
-    expect(late.refund!.amount, 340000);
-    app.setStatus(late, OrderStatus.checking);
-    app.setStatus(other, OrderStatus.expired);
-    app.checkLatePayment(late);
-    expect(late.status, OrderStatus.active);
+    expect(start(21), isNull);
+    // Jam pesanan yang mau dipindah dihitung kosong.
+    final mine = Order.fromJson(
+      server.booking('SND-1', 'kemang', ms(2026, 12, 27, 19)),
+    );
+    expect(start(19, moving: mine), 19);
+    expect(start(21, moving: mine), 20);
   });
 
   testWidgets('pilih jadwal sampai pembayaran berhasil', (tester) async {
-    await pumpPage(tester, const MainPage(), state: app);
+    await pumpPage(tester, const MainPage(), state: server.app);
     await tapText(tester, 'Akustika Space');
     await tapText(tester, 'Pilih Jadwal');
     expect(find.text('Pilih jam dulu'), findsOneWidget);
     await tapText(tester, '14:00');
     expect(find.text('Rp340.000'), findsNWidgets(2));
     await tapText(tester, 'Lanjut');
-    expect(find.textContaining('Sesinya hari ini'), findsOneWidget);
-    await tester.tap(find.text('Ya, Buat Kode QR'));
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('Sesinya sudah dekat'), findsOneWidget);
+    await tapText(tester, 'Ya, Bayar');
     expect(find.text('Batas bayar: 27 Des 2026, 09:46'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Kode QR pembayaran'));
-    await tester.pump();
+    expect(find.text('Bayar Sekarang'), findsOneWidget);
+    // Uangnya masuk, lalu server mengabari.
+    server.setStatus(server.bookings.last, 'aktif');
+    await settle(tester);
     expect(find.text('Pembayaran berhasil'), findsOneWidget);
     expect(find.text('SND-2712-084'), findsOneWidget);
     await tapText(tester, 'Kembali ke Beranda');
     expect(find.text('Jelajahi di Peta'), findsOneWidget);
   });
 
+  testWidgets('harga mengikuti room yang dipilih', (tester) async {
+    await pumpPage(tester, const SchedulePage(studio), state: server.app);
+    await tapText(tester, 'Room 2');
+    await tapText(tester, '10:00');
+    expect(find.text('Rp506.500'), findsNWidgets(2));
+    expect(find.text('VIP Room · Room 2'), findsOneWidget);
+  });
+
   testWidgets('slot keburu diambil orang lain', (tester) async {
-    await pumpPage(tester, const SchedulePage(studio), state: app);
+    await pumpPage(tester, const SchedulePage(studio), state: server.app);
     await tapText(tester, '14:00');
     await tapText(tester, 'Lanjut');
-    final other = book();
-    await tapText(tester, 'Ya, Buat Kode QR');
+    server.full['akustika/room-1/2026-12-27']!.add(14);
+    await tapText(tester, 'Ya, Bayar');
     expect(find.text('Slot ini baru saja terisi'), findsOneWidget);
     await tapText(tester, 'Pilih Jam Lain');
     expect(find.text('Pilih jam dulu'), findsOneWidget);
-    app.setStatus(other, OrderStatus.expired);
+  });
+
+  testWidgets('akun yang diblokir tidak bisa memesan', (tester) async {
+    server.blocked = 'promosi berulang';
+    await pumpPage(tester, const MainPage(), state: server.app);
+    await tapText(tester, 'Akustika Space');
+    await tapText(tester, 'Pilih Jadwal');
+    expect(find.text('Akunmu lagi diblokir'), findsOneWidget);
+    expect(find.textContaining('promosi berulang'), findsOneWidget);
+    await tapText(tester, 'Kirim Pesan');
+    expect(find.text('Kirim Pertanyaan'), findsOneWidget);
   });
 
   testWidgets('waktu bayar habis setelah lima menit', (tester) async {
-    final order = book();
-    await pumpPage(tester, PaymentPage(order), state: app);
-    await tester.pump();
+    final order = Order.fromJson(server.unpaid());
+    await pumpPage(tester, PaymentPage(order), state: server.app);
     expect(find.text('05:00'), findsOneWidget);
-    now = now.add(const Duration(seconds: 28));
+    server.now = server.now.add(const Duration(seconds: 28));
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('04:32'), findsOneWidget);
-    await tester.pump(paymentWindow);
+    server.now = server.now.add(const Duration(minutes: 5));
+    await tester.pump(const Duration(minutes: 5));
+    await settle(tester);
     expect(find.text('Waktu bayar habis'), findsOneWidget);
     await tapText(tester, 'Sudah terlanjur bayar?');
-    await tapText(tester, 'Cek Status');
-    expect(find.text('Pembayaran berhasil'), findsOneWidget);
+    server.bookings.last['bayarTelat'] = {'status': 'dicek'};
+    server.app.touch();
+    await settle(tester);
+    expect(find.text('Pembayaranmu lagi dicek'), findsOneWidget);
   });
 
-  testWidgets('QR gagal dimuat bisa dicoba lagi', (tester) async {
-    var calls = 0;
-    final order = book();
-    await pumpPage(
-      tester,
-      PaymentPage(
-        order,
-        loadQr: () async {
-          if (calls++ == 0) throw Exception('offline');
-        },
-      ),
-      state: app,
-    );
-    await tester.pump();
-    expect(find.text('Kode QR gagal dimuat'), findsOneWidget);
+  testWidgets('halaman bayar gagal dimuat bisa dicoba lagi', (tester) async {
+    final order = Order.fromJson(server.unpaid());
+    await pumpPage(tester, const MainPage(), state: server.app);
+    server.offline = true;
+    await pumpPage(tester, PaymentPage(order), state: server.app);
+    expect(find.text('Halaman bayar gagal dimuat'), findsOneWidget);
+    server.offline = false;
     await tester.tap(find.text('Coba Lagi'));
-    await tester.pump();
-    await tester.pump();
-    expect(find.bySemanticsLabel('Kode QR pembayaran'), findsOneWidget);
-    app.setStatus(order, OrderStatus.expired);
+    await settle(tester);
+    expect(find.text('Bayar Sekarang'), findsOneWidget);
+    server.setStatus(server.bookings.last, 'aktif');
+    await settle(tester);
+    await tester.pump(const Duration(minutes: 5));
   });
 
   testWidgets('kalender menutup tanggal di luar tujuh hari', (tester) async {
-    await pumpPage(tester, const SchedulePage(studio), state: app);
+    await pumpPage(tester, const SchedulePage(studio), state: server.app);
     await tester.tap(find.bySemanticsLabel('Bulan berikutnya'));
     await tester.pumpAndSettle();
     await tapText(tester, '4');
@@ -147,16 +154,16 @@ void main() {
   });
 
   testWidgets('muat di semua ukuran layar', (tester) async {
-    await expectFits(tester, const SchedulePage(studio), state: app);
-    final order = book();
-    for (final status in [
-      OrderStatus.unpaid,
-      OrderStatus.active,
-      OrderStatus.checking,
-      OrderStatus.expired,
-    ]) {
-      app.setStatus(order, status);
-      await expectFits(tester, PaymentPage(order), state: app);
+    await expectFits(tester, const SchedulePage(studio), state: server.app);
+    final json = server.unpaid();
+    final order = Order.fromJson(json);
+    for (final status in ['belum_bayar', 'aktif', 'kedaluwarsa']) {
+      server.setStatus(json, status);
+      await expectFits(tester, PaymentPage(order), state: server.app);
     }
+    json['bayarTelat'] = {'status': 'dicek'};
+    server.app.touch();
+    await expectFits(tester, PaymentPage(order), state: server.app);
+    await tester.pump(const Duration(minutes: 5));
   });
 }

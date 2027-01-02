@@ -21,10 +21,18 @@ class DashboardPage extends StatelessWidget {
     final admin = context.admin;
     final studio = admin.studio;
     final now = admin.now();
-    final today = admin.studioSessions(now);
+    final today = admin.day(now)?.sessions ?? const <PanelBooking>[];
+    final (open, close) = studio.hoursOn(now);
     final done = today.where((b) => b.status == OrderStatus.done).length;
     final playing = today.where((b) => b.isPlaying).length;
     final next = admin.arrivalsToday.firstOrNull;
+    // Jadwal tidak memuat uang, jadi sewanya dari daftar booking.
+    final rent = [
+      for (final b in admin.bookingsIn(now))
+        if (b.start.dateOnly == now.dateOnly &&
+            b.status != OrderStatus.cancelled)
+          b.rent,
+    ].fold(0, (sum, rent) => sum + rent);
     final seesMoney = admin.access(PanelArea.booking) != PanelAccess.none;
     final service = admin.gearInService.firstOrNull;
     final review = admin.unanswered.firstOrNull;
@@ -81,22 +89,17 @@ class DashboardPage extends StatelessWidget {
           ),
           (
             'Jam terisi',
-            '${today.length * sessionHours} dari '
-                '${studio.rooms.length * (closeHour - openHour)}',
+            '${today.fold(0, (sum, b) => sum + b.hours)} dari '
+                '${studio.rooms.length * (close - open)}',
             'Dari ${studio.rooms.length} room',
           ),
-          if (seesMoney)
-            (
-              'Sewa hari ini',
-              rupiah(today.fold(0, (sum, b) => sum + b.pricing.rent)),
-              'Sebelum komisi',
-            ),
+          if (seesMoney) ('Sewa hari ini', rupiah(rent), 'Sebelum komisi'),
           (
             'Rating',
-            studio.info.reviewCount == 0
+            studio.reviewCount == 0
                 ? '—'
-                : '${studio.info.rating}'.replaceAll('.', ','),
-            '${studio.info.reviewCount} ulasan',
+                : '${studio.rating}'.replaceAll('.', ','),
+            '${studio.reviewCount} ulasan',
           ),
         ]),
         TwoColumns(

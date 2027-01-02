@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_theme.dart';
 import '../../widgets/overlays.dart';
-import '../../widgets/switch_row.dart';
 import '../admin_shell.dart';
 import '../admin_state.dart';
 import '../data/panel_gear.dart';
@@ -42,7 +41,7 @@ class _GearPageState extends State<GearPage> {
       confirm: 'Simpan',
       onConfirm: () {
         tried = true;
-        return name.trim().isNotEmpty && count > 0;
+        return name.trim().isNotEmpty && brand.trim().isNotEmpty && count > 0;
       },
       children: (dialog, update) => [
         PanelField(
@@ -61,7 +60,11 @@ class _GearPageState extends State<GearPage> {
           text: brand,
           hint: 'Contoh: Yamaha Stage Custom',
           maxLength: 60,
-          onChanged: (text) => brand = text,
+          error: requiredError(tried, brand),
+          onChanged: (text) {
+            brand = text;
+            update();
+          },
         ),
         FieldPair(
           PanelField(
@@ -122,18 +125,20 @@ class _GearPageState extends State<GearPage> {
     if (!mounted) return;
     if (delete) return _delete(room, gear!);
     if (!saved) return;
-    admin.change(() {
-      final item = gear ?? Gear('', '', 1, group);
-      item
-        ..name = name.trim()
-        ..brand = brand.trim()
-        ..count = count
-        ..group = group
-        ..condition = condition
-        ..shown = item.shown && condition != GearCondition.broken;
-      if (gear == null) room.gear.add(item);
-    });
-    context.toast('Perubahan disimpan');
+    final item = Gear(
+      name.trim(),
+      brand.trim(),
+      count,
+      group,
+      condition: condition,
+    );
+    final ok = await context.attempt(
+      () => admin.saveGear(room, [
+        for (final old in room.gear) old == gear ? item : old,
+        if (gear == null) item,
+      ]),
+    );
+    if (ok && mounted) context.toast('Perubahan disimpan');
   }
 
   Future<void> _delete(PanelRoom room, Gear gear) async {
@@ -147,8 +152,13 @@ class _GearPageState extends State<GearPage> {
       children: (_, _) => [PanelText(gear.name, strong: true)],
     );
     if (!confirmed || !mounted) return;
-    admin.change(() => room.gear.remove(gear));
-    context.toast('Sudah dihapus');
+    final ok = await context.attempt(
+      () => admin.saveGear(room, [
+        for (final old in room.gear)
+          if (old != gear) old,
+      ]),
+    );
+    if (ok && mounted) context.toast('Sudah dihapus');
   }
 
   @override
@@ -205,7 +215,6 @@ class _GearPageState extends State<GearPage> {
                     PanelColumn('Alat'),
                     PanelColumn('Jumlah', width: 80),
                     PanelColumn('Kondisi', width: 170),
-                    PanelColumn('Tampil', width: 60),
                   ],
                   rows: [
                     for (final gear in room.gear.where((g) => g.group == group))
@@ -219,13 +228,6 @@ class _GearPageState extends State<GearPage> {
                           gear.condition == GearCondition.good
                               ? StatusKind.success
                               : StatusKind.failed,
-                        ),
-                        AppSwitch(
-                          label: gear.name,
-                          value: gear.shown,
-                          onChanged: gear.condition == GearCondition.broken
-                              ? null
-                              : (on) => admin.change(() => gear.shown = on),
                         ),
                       ], onTap: () => _edit(room, gear)),
                   ],

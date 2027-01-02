@@ -16,7 +16,7 @@ class BookmarkButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final saved = context.app.saved.contains(studio);
+    final saved = context.app.isSaved(studio);
     final color = onPhoto ? AppColors.alwaysDark : context.colors.textPrimary;
     return Semantics(
       button: true,

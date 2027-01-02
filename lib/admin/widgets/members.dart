@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_theme.dart';
 import '../../widgets/overlays.dart';
+import '../../widgets/photo.dart';
 import '../admin_state.dart';
-import '../data/panel_accounts.dart';
 import 'panel_dialog.dart';
 import 'panel_parts.dart';
 
@@ -19,7 +19,8 @@ Future<void> inviteMember(
   final admin = context.admin;
   var email = '';
   var role = roles.keys.first;
-  bool taken() => admin.isMember(email);
+  bool taken() =>
+      admin.members.any((m) => m.email == email.trim().toLowerCase());
   final sent = await showPanelDialog(
     context,
     title: title,
@@ -51,8 +52,10 @@ Future<void> inviteMember(
     ],
   );
   if (!sent || !context.mounted) return;
-  admin.invite(email, role);
-  context.toast('Undangan terkirim');
+  if (await context.attempt(() => admin.invite(email, role)) &&
+      context.mounted) {
+    context.toast('Undangan terkirim');
+  }
 }
 
 enum _Choice { save, revoke }
@@ -64,10 +67,9 @@ Future<void> manageMember(
   required List<PanelRole> roles,
 }) async {
   final admin = context.admin;
-  final account = member.account;
-  final own = account.email == admin.account!.email;
-  final fixed = own || account.role == PanelRole.owner;
-  var role = account.role;
+  final own = member.email == admin.account!.email;
+  final fixed = own || member.role == PanelRole.owner;
+  var role = member.role;
   _Choice? choice;
   await showPanelDialog(
     context,
@@ -75,7 +77,7 @@ Future<void> manageMember(
     width: 560,
     confirm: fixed ? null : 'Simpan Peran',
     cancel: fixed ? 'Tutup' : 'Batal',
-    canConfirm: () => role != account.role,
+    canConfirm: () => role != member.role,
     onConfirm: () {
       choice = _Choice.save;
       return true;
@@ -84,14 +86,13 @@ Future<void> manageMember(
       Row(
         spacing: AppSpace.md,
         children: [
-          InitialsAvatar(initialsOf(account.name), size: 44),
-          Expanded(child: TwoLines(account.name, account.email)),
+          InitialsAvatar(initialsOf(member.email), size: 44),
+          Expanded(child: TwoLines(member.email, member.role.label)),
         ],
       ),
-      InfoRow('Peran sekarang', account.role.label),
       if (fixed)
         PanelNote(
-          account.role == PanelRole.owner
+          member.role == PanelRole.owner
               ? 'Pemilik nggak bisa dihapus dari sini. Hubungi tim Senada '
                     'kalau mau ganti pemilik.'
               : 'Ini akunmu sendiri. Peranmu cuma bisa diganti admin utama '
@@ -110,7 +111,7 @@ Future<void> manageMember(
         Align(
           alignment: Alignment.centerLeft,
           child: PanelLink(
-            member.invited ? 'Batalkan undangan' : 'Cabut akses',
+            'Cabut akses',
             onTap: () {
               choice = _Choice.revoke;
               Navigator.pop(dialog);
@@ -122,96 +123,96 @@ Future<void> manageMember(
   );
   if (choice == null || !context.mounted) return;
   if (choice == _Choice.save) {
-    admin.changeRole(member, role);
-    context.toast('Peran diganti');
+    if (await context.attempt(() => admin.setRole(member.email, role)) &&
+        context.mounted) {
+      context.toast('Peran diganti');
+    }
     return;
   }
-  final invited = member.invited;
   final confirmed = await showPanelDialog(
     context,
-    title: invited ? 'Batalkan undangan?' : 'Cabut akses?',
-    text: invited
-        ? 'Tautan undangannya langsung nggak berlaku.'
-        : 'Dia langsung keluar dari panel dan nggak bisa masuk lagi. Catatan '
-              'aktivitasnya tetap tersimpan.',
-    confirm: invited ? 'Batalkan Undangan' : 'Cabut Akses',
+    title: 'Cabut akses?',
+    text:
+        'Dia langsung keluar dari panel dan nggak bisa masuk lagi. Catatan '
+        'aktivitasnya tetap tersimpan.',
+    confirm: 'Cabut Akses',
     cancel: 'Nggak Jadi',
     width: 460,
     children: (_, _) => [
-      PanelText('${account.name} · ${account.role.label}', strong: true),
+      PanelText('${member.email} · ${member.role.label}', strong: true),
     ],
   );
   if (!confirmed || !context.mounted) return;
-  admin.removeMember(member);
-  context.toast(invited ? 'Undangan dibatalkan' : 'Akses dicabut');
+  if (await context.attempt(() => admin.removeMember(member)) &&
+      context.mounted) {
+    context.toast('Akses dicabut');
+  }
 }
 
-/// Kata sandi dan verifikasi 2 langkah akun sendiri.
+/// Nama dan kata sandi akun sendiri.
 class SecurityCard extends StatelessWidget {
-  const SecurityCard({super.key, required this.passwordChanged});
+  const SecurityCard({super.key});
 
-  final String passwordChanged;
-
-  Future<void> _resetCode(BuildContext context) async {
-    var code = '';
-    String? error;
+  Future<void> _rename(BuildContext context) async {
+    final admin = context.admin;
+    var name = admin.account!.name;
     final confirmed = await showPanelDialog(
       context,
-      title: 'Pasang ulang verifikasi',
-      text:
-          'Hapus kode Senada yang lama di aplikasi autentikator, tambahkan '
-          'lagi, lalu ketik kode barunya.',
-      confirm: 'Aktifkan',
-      width: 460,
-      canConfirm: () => code.length == 6,
-      onConfirm: () {
-        if (code == temporaryCode) return true;
-        error = 'Kode salah atau sudah kedaluwarsa.';
-        return false;
-      },
+      title: 'Ganti nama',
+      text: 'Nama ini tercatat di setiap tindakanmu.',
+      confirm: 'Simpan',
+      width: 440,
+      canConfirm: () => name.trim().isNotEmpty,
       children: (_, update) => [
         PanelField(
-          'Kode autentikator',
-          hint: '6 digit',
-          number: true,
-          maxLength: 6,
-          error: error,
+          'Nama lengkap',
+          text: name,
+          maxLength: 100,
           onChanged: (text) {
-            code = text;
-            error = null;
+            name = text;
             update();
           },
         ),
       ],
     );
-    if (confirmed && context.mounted) {
-      context.toast('Verifikasi 2 langkah aktif');
+    if (!confirmed || !context.mounted) return;
+    if (await context.attempt(() => admin.rename(name)) && context.mounted) {
+      context.toast('Perubahan disimpan');
     }
   }
 
   @override
-  Widget build(BuildContext context) => PanelCard(
-    title: 'Keamanan',
-    children: [
-      SettingRow(
-        'Kata sandi',
-        passwordChanged,
-        PanelButton.outline(
-          'Ganti Kata Sandi',
-          onPressed: () => context.toast('Tautan kata sandi terkirim'),
+  Widget build(BuildContext context) {
+    final admin = context.admin;
+    final account = admin.account!;
+    return PanelCard(
+      title: 'Nama dan keamanan',
+      children: [
+        SettingRow(
+          'Nama',
+          account.name,
+          PanelButton.outline('Ganti Nama', onPressed: () => _rename(context)),
         ),
-      ),
-      const Divider(),
-      SettingRow(
-        'Verifikasi 2 langkah',
-        'Wajib untuk semua yang membuka panel',
-        PanelButton.outline(
-          'Pasang Ulang',
-          onPressed: () => _resetCode(context),
+        const Divider(),
+        SettingRow(
+          'Kata sandi',
+          'Tautannya dikirim ke email kamu',
+          PanelButton.outline(
+            'Ganti Kata Sandi',
+            onPressed: () => sendPasswordLink(context, account.email),
+          ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
+}
+
+Future<void> sendPasswordLink(BuildContext context, String email) async {
+  final login = context.admin.login;
+  if (await context.attempt(() => login.sendPasswordReset(email)) &&
+      context.mounted) {
+    context.toast('Tautan kata sandi terkirim');
+  }
 }
 
 /// Nama, keterangan, dan tombol atau saklar di kanannya.
@@ -229,5 +230,32 @@ class SettingRow extends StatelessWidget {
       Expanded(child: TwoLines(title, text)),
       action,
     ],
+  );
+}
+
+/// Foto KTP. Cuma terbuka untuk pemiliknya dan tim Senada.
+class IdPhoto extends StatefulWidget {
+  const IdPhoto(this.path, {super.key, this.width, this.height});
+
+  final String? path;
+  final double? width;
+  final double? height;
+
+  @override
+  State<IdPhoto> createState() => _IdPhotoState();
+}
+
+class _IdPhotoState extends State<IdPhoto> {
+  late final _headers = context.admin.api.authHeaders();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _headers,
+    builder: (_, headers) => Photo(
+      headers.hasData ? widget.path : null,
+      width: widget.width,
+      height: widget.height,
+      headers: headers.data,
+    ),
   );
 }

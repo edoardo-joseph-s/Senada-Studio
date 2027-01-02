@@ -1,23 +1,26 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/dates.dart';
 import '../../models/studio.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_icon.dart';
+import '../../widgets/device.dart';
 import '../../widgets/overlays.dart';
+import '../../widgets/photo.dart';
 import '../admin_shell.dart';
 import '../admin_state.dart';
-import '../data/panel_bookings.dart';
+import '../data/panel_content.dart';
 import '../data/panel_partners.dart';
 import '../widgets/booking_parts.dart';
+import '../widgets/members.dart';
 import '../widgets/panel_dialog.dart';
 import '../widgets/panel_parts.dart';
 import '../widgets/panel_table.dart';
 
 enum StudioTab { all, applications, off }
 
-/// Foto contoh, dipakai bergiliran.
 class PhotoRow extends StatelessWidget {
   const PhotoRow(this.photos, {super.key, this.size = const Size(150, 104)});
 
@@ -32,13 +35,7 @@ class PhotoRow extends StatelessWidget {
       for (final photo in photos)
         ClipRRect(
           borderRadius: BorderRadius.circular(AppRadius.tag),
-          child: Image.asset(
-            photo,
-            width: size.width,
-            height: size.height,
-            fit: BoxFit.cover,
-            excludeFromSemantics: true,
-          ),
+          child: Photo(photo, width: size.width, height: size.height),
         ),
     ],
   );
@@ -74,7 +71,7 @@ class _StudiosPageState extends State<StudiosPage> {
   String _query = '';
   String _area = _allAreas;
   String _category = _allCategories;
-  StudioApplication? _selected;
+  String? _selected;
 
   Future<void> _invite() async {
     final admin = context.admin;
@@ -84,17 +81,15 @@ class _StudiosPageState extends State<StudiosPage> {
       context,
       title: 'Undang studio',
       text:
-          'Kami kirim tautan pendaftaran mitra lewat email. Tautan berlaku '
-          '3 hari.',
+          'Kami kirim tautan buat bikin kata sandi ke emailnya. Setelah masuk '
+          'ke panel, pengelola mengisi pendaftaran studionya.',
       confirm: 'Kirim Undangan',
-      canConfirm: () =>
-          name.trim().isNotEmpty &&
-          isEmail(email) &&
-          admin.canInviteOwner(email),
+      canConfirm: () => name.trim().isNotEmpty && isEmail(email),
       children: (_, update) => [
         PanelField(
           'Nama studio',
           hint: 'Nama studionya',
+          maxLength: 100,
           onChanged: (text) {
             name = text;
             update();
@@ -103,9 +98,6 @@ class _StudiosPageState extends State<StudiosPage> {
         PanelField(
           'Email pengelola',
           hint: 'nama@email.example',
-          error: admin.canInviteOwner(email)
-              ? null
-              : 'Email ini sudah dipakai staf atau tim Senada.',
           onChanged: (text) {
             email = text;
             update();
@@ -114,8 +106,16 @@ class _StudiosPageState extends State<StudiosPage> {
       ],
     );
     if (!sent || !mounted) return;
-    admin.inviteStudio(name.trim(), email);
-    context.toast('Undangan terkirim');
+    final invited = await context.attempt(() async {
+      await admin.act(
+        'POST',
+        '/undang-studio',
+        const {'pendaftaran'},
+        {'nama': name.trim(), 'email': email.trim()},
+      );
+      await admin.login.sendPasswordReset(email.trim());
+    });
+    if (invited && mounted) context.toast('Undangan terkirim');
   }
 
   @override
@@ -126,10 +126,9 @@ class _StudiosPageState extends State<StudiosPage> {
     final shown = [
       for (final s in studios)
         if ((_tab == StudioTab.all || s.offReason != null) &&
-            (_area == _allAreas || s.info.area == _area) &&
-            (_category == _allCategories ||
-                s.info.categories.contains(_category)) &&
-            '${s.name} ${s.partner} ${s.manager}'.toLowerCase().contains(
+            (_area == _allAreas || s.area == _area) &&
+            (_category == _allCategories || s.categories.contains(_category)) &&
+            '${s.name} ${s.manager}'.toLowerCase().contains(
               _query.trim().toLowerCase(),
             ))
           s,
@@ -169,13 +168,13 @@ class _StudiosPageState extends State<StudiosPage> {
               PanelDropdown(
                 [
                   _allAreas,
-                  ...{for (final s in studios) s.info.area},
+                  ...{for (final s in studios) s.area},
                 ],
                 selected: _area,
                 onSelected: (value) => setState(() => _area = value),
               ),
               PanelDropdown(
-                [_allCategories, ...admin.categories.keys],
+                [_allCategories, ...admin.options(OptionKind.categories)],
                 selected: _category,
                 onSelected: (value) => setState(() => _category = value),
               ),
@@ -200,13 +199,13 @@ class _StudiosPageState extends State<StudiosPage> {
               rows: [
                 for (final s in shown)
                   PanelRow([
-                    TwoLines(s.name, s.partner),
-                    s.info.area,
+                    TwoLines(s.name, s.manager),
+                    s.area,
                     '${s.rooms.length}',
                     s.ratingLabel,
                     s.lowestPrice == null ? '—' : rupiah(s.lowestPrice!),
                     StudioStatus(s),
-                  ], onTap: () => context.open('/studio/${s.slug}')),
+                  ], onTap: () => context.open('/studio/${s.id}')),
               ],
               footer: Padding(
                 padding: const EdgeInsets.symmetric(
@@ -215,7 +214,7 @@ class _StudiosPageState extends State<StudiosPage> {
                 ),
                 child: PanelCaption(
                   '${shown.length} studio di '
-                  '${shown.map((s) => s.info.area).toSet().length} area',
+                  '${shown.map((s) => s.area).toSet().length} area',
                 ),
               ),
             ),
@@ -234,9 +233,9 @@ class _StudiosPageState extends State<StudiosPage> {
         ),
       ];
     }
-    final selected = applications.contains(_selected)
-        ? _selected!
-        : applications.first;
+    final selected =
+        applications.where((a) => a.id == _selected).firstOrNull ??
+        applications.first;
     return [
       TwoColumns(
         sideFirst: true,
@@ -249,12 +248,12 @@ class _StudiosPageState extends State<StudiosPage> {
                 _ApplicationTile(
                   a,
                   selected: a == selected,
-                  onTap: () => setState(() => _selected = a),
+                  onTap: () => setState(() => _selected = a.id),
                 ),
             ],
           ),
         ],
-        main: [_ApplicationCard(selected, key: ValueKey(selected))],
+        main: [_ApplicationCard(selected, key: ValueKey(selected.id))],
       ),
     ];
   }
@@ -295,7 +294,7 @@ class _ApplicationTile extends StatelessWidget {
                   child: TwoLines(
                     application.name,
                     '${application.area} · masuk '
-                    '${application.submittedAt.dateLabel}',
+                    '${application.submittedAt!.dateLabel}',
                   ),
                 ),
                 AppIcon('chevron_right', color: colors.textSecondary, size: 16),
@@ -313,8 +312,25 @@ class _ApplicationCard extends StatelessWidget {
 
   final StudioApplication application;
 
-  Future<void> _reject(BuildContext context) async {
+  Future<void> _decide(
+    BuildContext context,
+    String action,
+    String? done, [
+    Map<String, Object> body = const {},
+  ]) async {
     final admin = context.admin;
+    final saved = await context.attempt(
+      () => admin.act(
+        'POST',
+        '/pendaftaran/${application.id}',
+        const {'pendaftaran', 'studios'},
+        {'aksi': action, ...body},
+      ),
+    );
+    if (saved && done != null && context.mounted) context.toast(done);
+  }
+
+  Future<void> _reject(BuildContext context) async {
     var reason = '';
     final confirmed = await showPanelDialog(
       context,
@@ -335,23 +351,18 @@ class _ApplicationCard extends StatelessWidget {
       ],
     );
     if (!confirmed || !context.mounted) return;
-    admin.act('Menolak pengajuan ${application.name}', 'Studio', () {
-      application
-        ..status = ApplicationStatus.rejected
-        ..reviewedAt = admin.now()
-        ..message = reason.trim();
+    await _decide(context, 'tolak', 'Pengajuan ditolak', {
+      'pesan': reason.trim(),
     });
-    context.toast('Pengajuan ditolak');
   }
 
   Future<void> _askFix(BuildContext context) async {
-    final admin = context.admin;
     final chosen = <String>{};
     var message = '';
     final confirmed = await showPanelDialog(
       context,
       title: 'Minta perbaikan',
-      text: 'Pengajuan tetap di antrean sampai pengelola mengirim ulang.',
+      text: 'Pengajuan tetap di daftar sampai pengelola mengirim ulang.',
       confirm: 'Kirim',
       canConfirm: () => chosen.isNotEmpty && message.trim().isNotEmpty,
       children: (_, update) => [
@@ -376,29 +387,25 @@ class _ApplicationCard extends StatelessWidget {
       ],
     );
     if (!confirmed || !context.mounted) return;
-    admin.act('Meminta perbaikan ${application.name}', 'Studio', () {
-      application
-        ..status = ApplicationStatus.needsFix
-        ..reviewedAt = admin.now()
-        ..fixes = chosen.toList()
-        ..message = message.trim();
+    await _decide(context, 'perbaiki', 'Permintaan perbaikan terkirim', {
+      'pesan': message.trim(),
+      'perbaikan': [...chosen],
     });
-    context.toast('Permintaan perbaikan terkirim');
-  }
-
-  void _approve(BuildContext context) {
-    context.admin.approve(application);
-    context.toast('Studio disetujui, pemilik tinggal melengkapi datanya');
   }
 
   @override
   Widget build(BuildContext context) {
     final admin = context.admin;
     final a = application;
-    final days = admin.now().dateOnly.difference(a.submittedAt.dateOnly).inDays;
+    final days = admin
+        .now()
+        .dateOnly
+        .difference(a.submittedAt!.dateOnly)
+        .inDays;
     final ready = a.checked.length == StudioApplication.checks.length;
+    final reviewing = a.status == ApplicationStatus.review;
     VoidCallback? edit(VoidCallback action) =>
-        context.ifCanEdit(PanelArea.studios, action);
+        reviewing ? context.ifCanEdit(PanelArea.studios, action) : null;
     Widget column(List<(String, String)> rows) => Expanded(
       child: Column(
         spacing: AppSpace.md,
@@ -407,7 +414,7 @@ class _ApplicationCard extends StatelessWidget {
     );
     return PanelCard(
       title: a.name,
-      text: 'Diajukan ${a.submittedAt.dateLabel}, ${a.submittedAt.timeLabel}',
+      text: 'Diajukan ${a.submittedAt!.dateLabel}, ${a.submittedAt!.timeLabel}',
       trailing: a.status == ApplicationStatus.needsFix
           ? const StatusDot('Menunggu perbaikan', StatusKind.waiting)
           : StatusDot(
@@ -416,13 +423,32 @@ class _ApplicationCard extends StatelessWidget {
             ),
       children: [
         PhotoRow(a.photos),
+        if (a.idPhoto case final photo?)
+          Row(
+            spacing: AppSpace.lg,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.tag),
+                child: IdPhoto(photo, width: 240, height: 152),
+              ),
+              Expanded(
+                child: TwoLines(
+                  'KTP pengelola',
+                  'Cocokkan dengan nama ${a.manager}',
+                ),
+              ),
+            ],
+          ),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: AppSpace.xxl,
           children: [
             column([
               ('Pengelola', a.manager),
-              ('Alamat', a.address),
+              ('Email', a.email),
+              ('WhatsApp', a.whatsapp),
+              ('Alamat', '${a.address}, ${a.area}, ${a.city}'),
+              ('Titik peta', a.location.isEmpty ? 'Belum diisi' : a.location),
               ('Room', a.roomSummary),
               ('Harga mulai', '${rupiah(a.lowestPrice)} / jam'),
             ]),
@@ -430,12 +456,8 @@ class _ApplicationCard extends StatelessWidget {
               ('Kategori', a.categories.join(', ')),
               ('Jam buka', a.hours),
               ('Fasilitas', a.facilities.join(', ')),
-              (
-                'Rekening',
-                a.checked.contains(StudioApplication.accountCheck)
-                    ? 'Cocok'
-                    : 'Belum diverifikasi',
-              ),
+              ('Rekening', '${a.bank.bank} ${a.bank.number}'),
+              ('Nama di rekening', a.bank.owner),
             ]),
           ],
         ),
@@ -457,12 +479,18 @@ class _ApplicationCard extends StatelessWidget {
                     ? 'Baru ada ${a.photos.length} foto'
                     : null,
                 value: a.checked.contains(check),
-                onChanged: admin.access(PanelArea.studios) == PanelAccess.edit
-                    ? (value) => admin.change(
-                        () => value
-                            ? a.checked.add(check)
-                            : a.checked.remove(check),
-                      )
+                onChanged:
+                    reviewing &&
+                        admin.access(PanelArea.studios) == PanelAccess.edit
+                    ? (value) => _decide(context, 'cek', null, {
+                        'dicek': [
+                          for (final other in StudioApplication.checks)
+                            if (other == check
+                                ? value
+                                : a.checked.contains(other))
+                              other,
+                        ],
+                      })
                     : null,
               ),
           ],
@@ -483,11 +511,24 @@ class _ApplicationCard extends StatelessWidget {
           end: [
             PanelButton(
               'Setujui Studio',
-              onPressed: ready ? edit(() => _approve(context)) : null,
+              onPressed: ready
+                  ? edit(
+                      () => _decide(
+                        context,
+                        'setujui',
+                        'Studio disetujui dan langsung tampil di aplikasi',
+                      ),
+                    )
+                  : null,
             ),
           ],
         ),
-        if (!ready)
+        if (!reviewing)
+          const PanelCaption(
+            'Menunggu pengelola mengirim ulang.',
+            align: TextAlign.end,
+          )
+        else if (!ready)
           const PanelCaption(
             'Studio bisa disetujui setelah semua pemeriksaan dicentang.',
             align: TextAlign.end,
@@ -497,9 +538,27 @@ class _ApplicationCard extends StatelessWidget {
   }
 }
 
+/// Menonaktifkan karena [reason], atau mengaktifkan lagi kalau kosong.
+Future<void> _setActive(
+  BuildContext context,
+  PanelStudio studio,
+  String done, [
+  String? reason,
+]) async {
+  final admin = context.admin;
+  final saved = await context.attempt(
+    () => admin.act(
+      'POST',
+      '/studios/${studio.id}/aktif',
+      const {'studios'},
+      {'aktif': reason == null, 'alasan': ?reason},
+    ),
+  );
+  if (saved && context.mounted) context.toast(done);
+}
+
 /// Alasan menonaktifkan, dipakai tim Senada.
 Future<void> deactivateStudio(BuildContext context, PanelStudio studio) async {
-  final admin = context.admin;
   var reason = '';
   final confirmed = await showPanelDialog(
     context,
@@ -523,16 +582,10 @@ Future<void> deactivateStudio(BuildContext context, PanelStudio studio) async {
     ],
   );
   if (!confirmed || !context.mounted) return;
-  admin.act(
-    'Menonaktifkan studio ${studio.name}',
-    'Studio',
-    () => studio.offReason = reason.trim(),
-  );
-  context.toast('Studio dinonaktifkan');
+  await _setActive(context, studio, 'Studio dinonaktifkan', reason.trim());
 }
 
 Future<void> activateStudio(BuildContext context, PanelStudio studio) async {
-  final admin = context.admin;
   final confirmed = await showPanelDialog(
     context,
     title: 'Aktifkan studio ini lagi?',
@@ -542,23 +595,18 @@ Future<void> activateStudio(BuildContext context, PanelStudio studio) async {
     children: (_, _) => [PanelText(studio.name, strong: true)],
   );
   if (!confirmed || !context.mounted) return;
-  admin.act(
-    'Mengaktifkan studio ${studio.name}',
-    'Studio',
-    () => studio.offReason = null,
-  );
-  context.toast('Studio aktif lagi dan tampil di aplikasi');
+  await _setActive(context, studio, 'Studio aktif lagi dan tampil di aplikasi');
 }
 
 class StudioDetailPage extends StatelessWidget {
-  const StudioDetailPage(this.slug, {super.key});
+  const StudioDetailPage(this.id, {super.key});
 
-  final String slug;
+  final String id;
 
   @override
   Widget build(BuildContext context) {
     final admin = context.admin;
-    final studio = admin.studios.where((s) => s.slug == slug).firstOrNull;
+    final studio = admin.studioOf(id);
     if (studio == null) {
       return PanelScaffold(
         title: 'Studio nggak ketemu',
@@ -580,14 +628,18 @@ class StudioDetailPage extends StatelessWidget {
     }
     final upcoming = [
       for (final b in admin.bookings)
-        if (b.studio.panelName == studio.name &&
-            b.status.holdsSlot &&
+        if (b.studioId == studio.id &&
+            b.holdsSlot &&
             b.end.isAfter(admin.now()))
           b,
     ]..sort((a, b) => a.start.compareTo(b.start));
     final payout = admin.payouts
-        .where((p) => p.studio == studio.name)
+        .where((p) => p.studioId == studio.id)
         .firstOrNull;
+    final check = admin.accountChecks
+        .where((c) => c.studioId == studio.id)
+        .firstOrNull;
+    final phone = studio.whatsapp;
     final canEdit = admin.access(PanelArea.studios) == PanelAccess.edit;
     final canSeeMoney = admin.access(PanelArea.money) != PanelAccess.none;
     Widget titled(String title, Widget child) => Column(
@@ -608,11 +660,6 @@ class StudioDetailPage extends StatelessWidget {
               'Aktifkan Lagi',
               onPressed: canEdit ? () => activateStudio(context, studio) : null,
             ),
-          )
-        else if (!studio.published)
-          const PanelAlert(
-            'Sudah disetujui, belum tampil di aplikasi',
-            'Pemilik masih melengkapi room dan foto.',
           ),
         TwoColumns(
           main: [
@@ -629,8 +676,9 @@ class StudioDetailPage extends StatelessWidget {
                   ),
                 if (studio.about.isNotEmpty) PanelText(studio.about),
                 InfoRow('Alamat', studio.address),
-                for (final day in studio.hours.keys)
-                  InfoRow('Jam buka $day', studio.hoursLabel(day)),
+                for (final MapEntry(key: group, value: days)
+                    in dayGroups.entries)
+                  InfoRow('Jam buka $days', studio.hoursLabel(group)),
                 InfoRow('Rating', studio.ratingLabel),
               ],
             ),
@@ -685,26 +733,30 @@ class StudioDetailPage extends StatelessWidget {
               title: 'Pengelola',
               spacing: AppSpace.md,
               children: [
-                InfoRow('Perusahaan', studio.partner),
-                InfoRow('Kontak', studio.manager),
-                const InfoRow('WhatsApp', '0812-xxxx-xxxx'),
+                InfoRow('Nama', studio.manager),
+                InfoRow('WhatsApp', phone.isEmpty ? 'Belum diisi' : phone),
                 PanelButton.outline(
                   'Hubungi Pengelola',
-                  onPressed: () => context.toast('Membuka WhatsApp'),
+                  onPressed: phone.isEmpty
+                      ? null
+                      : () => launchUrl(
+                          whatsappUri(phone),
+                          mode: LaunchMode.externalApplication,
+                        ),
                 ),
               ],
             ),
-            if (canSeeMoney || canEdit) _AccountCard(studio),
+            if (check != null) _AccountCard(check, studio.name),
             if (payout != null)
               PanelCard(
-                title: 'Minggu ini',
-                text: '21–27 Des 2026',
+                title: 'Pencairan berikutnya',
+                text: 'Sesi ${admin.payoutWeek}',
                 spacing: AppSpace.md,
                 children: [
                   InfoRow('Sesi', '${payout.sessions}'),
                   InfoRow('Sewa studio', rupiah(payout.gross)),
-                  const InfoRow('Dibatalkan studio', '0'),
-                  InfoRow('Komisi', '${admin.commissionPercent}%'),
+                  InfoRow('Komisi', '−${rupiah(payout.commission)}'),
+                  InfoRow('Dibayar', rupiah(payout.net), strong: true),
                 ],
               ),
             PanelCard(
@@ -739,12 +791,34 @@ class StudioDetailPage extends StatelessWidget {
 }
 
 class _AccountCard extends StatelessWidget {
-  const _AccountCard(this.studio);
+  const _AccountCard(this.check, this.studio);
 
-  final PanelStudio studio;
+  final AccountCheck check;
+  final String studio;
+
+  Future<void> _decide(
+    BuildContext context,
+    String done, [
+    String? reason,
+  ]) async {
+    final admin = context.admin;
+    final saved = await context.attempt(
+      () => admin.act(
+        'POST',
+        '/rekening/${check.studioId}',
+        const {'rekening'},
+        {
+          'cocok': reason == null,
+          // Supaya yang diganti studio barusan tidak ikut disetujui.
+          'nomor': check.number,
+          'alasan': ?reason,
+        },
+      ),
+    );
+    if (saved && context.mounted) context.toast(done);
+  }
 
   Future<void> _reject(BuildContext context) async {
-    final admin = context.admin;
     const reasons = [
       'Nama pemilik nggak cocok',
       'Rekening tidak aktif',
@@ -771,76 +845,34 @@ class _AccountCard extends StatelessWidget {
       ],
     );
     if (!confirmed || !context.mounted) return;
-    admin.act(
-      'Menolak rekening ${studio.name}: $reason',
-      'Studio',
-      () => studio.account.status = AccountStatus.rejected,
-    );
-    context.toast('Rekening ditolak, mitra sudah dikabari');
-  }
-
-  void _approve(BuildContext context) {
-    context.admin.approveAccount(studio);
-    context.toast('Rekening disetujui, pencairan dilanjutkan');
+    await _decide(context, 'Rekening ditolak, mitra sudah dikabari', reason);
   }
 
   @override
-  Widget build(BuildContext context) {
-    final account = studio.account;
-    if (account.previous == null) {
-      return PanelCard(
-        title: 'Rekening pencairan',
-        spacing: AppSpace.md,
-        children: [
-          InfoRow('Bank', account.label),
-          const InfoRow('Status', 'Terverifikasi'),
-        ],
-      );
-    }
-    final (label, kind) = switch (account.status) {
-      AccountStatus.ok => ('Cocok', StatusKind.success),
-      AccountStatus.checking => ('Perlu dicek', StatusKind.failed),
-      AccountStatus.rejected => ('Ditolak', StatusKind.neutral),
-    };
-    return PanelCard(
-      title: 'Periksa rekening',
-      trailing: StatusDot(label, kind),
-      spacing: AppSpace.md,
-      children: [
-        PanelText('${studio.name} mengganti rekening pencairan 26 Des 2026.'),
-        InfoRow('Rekening lama', account.previous!),
-        InfoRow('Rekening baru', account.label),
-        InfoRow('Nama di rekening', account.holder),
-        InfoRow('Nama pengelola', studio.manager),
-        switch (account.status) {
-          AccountStatus.ok => const PanelNote(
-            'Rekening baru dipakai mulai pencairan 28 Des 2026.',
-          ),
-          AccountStatus.rejected => const PanelNote(
-            'Mitra diminta mengirim rekening lain. Pencairan masih ditahan.',
-          ),
-          AccountStatus.checking => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: AppSpace.md,
-            children: [
-              PanelButton(
-                'Setujui Rekening',
-                onPressed: context.ifCanEdit(
-                  PanelArea.money,
-                  () => _approve(context),
-                ),
-              ),
-              PanelButton.outline(
-                'Tolak',
-                onPressed: context.ifCanEdit(
-                  PanelArea.money,
-                  () => _reject(context),
-                ),
-              ),
-            ],
-          ),
-        },
-      ],
-    );
-  }
+  Widget build(BuildContext context) => PanelCard(
+    title: 'Periksa rekening',
+    trailing: const StatusDot('Perlu dicek', StatusKind.failed),
+    spacing: AppSpace.md,
+    children: [
+      PanelText(
+        '$studio mengganti rekening pencairan ${check.sentAt.dateLabel}.',
+      ),
+      if (check.previous case final previous?)
+        InfoRow('Rekening lama', previous),
+      InfoRow('Rekening baru', '${check.bank} ${check.number}'),
+      InfoRow('Nama di rekening', check.owner),
+      InfoRow('Nama pengelola', check.manager),
+      PanelButton(
+        'Setujui Rekening',
+        onPressed: context.ifCanEdit(
+          PanelArea.money,
+          () => _decide(context, 'Rekening disetujui, pencairan dilanjutkan'),
+        ),
+      ),
+      PanelButton.outline(
+        'Tolak',
+        onPressed: context.ifCanEdit(PanelArea.money, () => _reject(context)),
+      ),
+    ],
+  );
 }

@@ -1,34 +1,36 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:senada_studio/pages/main_page.dart';
 import 'package:senada_studio/pages/notifications_page.dart';
-import 'package:senada_studio/state/app_state.dart';
 import 'package:senada_studio/widgets/app_tab_bar.dart';
 
+import 'fake_server.dart';
 import 'helpers.dart';
 
 void main() {
-  late AppState app;
-  setUp(
-    () =>
-        app = AppState(clock: () => DateTime(2026, 12, 27, 9, 41))
-          ..selectTab(AppTab.favorites),
+  late FakeServer server;
+  setUp(() => server = FakeServer());
+
+  Future<void> openFavorites(WidgetTester tester) => pumpPage(
+    tester,
+    const MainPage(),
+    state: server.app..selectTab(AppTab.favorites),
   );
-  tearDown(() => app.dispose());
 
   testWidgets('hapus favorit bisa diurungkan', (tester) async {
-    await pumpPage(tester, const MainPage(), state: app);
+    await openFavorites(tester);
     await tester.tap(
       find.bySemanticsLabel('Hapus Akustika Space dari Favorit'),
     );
+    await settle(tester);
     await tester.pumpAndSettle();
-    expect(app.saved, hasLength(3));
-    await tester.tap(find.text('Urungkan'));
-    await tester.pumpAndSettle();
-    expect(app.saved, hasLength(4));
+    expect(server.profile['favorit'], hasLength(3));
+    await tapText(tester, 'Urungkan');
+    expect(server.profile['favorit'], contains('akustika'));
+    expect(find.text('Akustika Space'), findsOneWidget);
   });
 
   testWidgets('urutkan favorit', (tester) async {
-    await pumpPage(tester, const MainPage(), state: app);
+    await openFavorites(tester);
     double y(String price) => tester.getTopLeft(find.text(price)).dy;
     expect(y('Rp150.000'), lessThan(y('Rp120.000')));
     await tapText(tester, 'Termurah');
@@ -36,27 +38,36 @@ void main() {
   });
 
   testWidgets('favorit kosong dan belum masuk', (tester) async {
-    app.saved.clear();
-    app.signedIn = false;
-    await pumpPage(tester, const MainPage(), state: app);
+    (server.profile['favorit'] as List).clear();
+    server.login.email = null;
+    await openFavorites(tester);
     await tapText(tester, 'Masuk');
+    await signIn(tester);
     expect(find.text('Belum ada favorit'), findsOneWidget);
   });
 
   testWidgets('notifikasi membuka halaman terkait', (tester) async {
-    await pumpPage(tester, const NotificationsPage(), state: app);
-    expect(find.bySemanticsLabel(RegExp('Belum dibaca')), findsOneWidget);
-    await tapText(tester, 'Booking kamu 3 hari lagi');
-    expect(find.text('Detail Pesanan'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Kembali'));
+    await pumpPage(tester, const MainPage(), state: server.app);
+    await tester.tap(find.bySemanticsLabel('Notifikasi'));
+    await settle(tester);
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel(RegExp('Belum dibaca')), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('Belum dibaca')), findsOneWidget);
     await tapText(tester, 'Booking dibatalkan studio');
     expect(find.text('Isi Rekening Refund'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Kembali'));
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Booking kamu 3 hari lagi');
+    expect(find.text('Detail Pesanan'), findsOneWidget);
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.bySemanticsLabel('Kembali'));
+      await tester.pumpAndSettle();
+    }
+    expect(server.notices.first['dibaca'], isTrue);
   });
 
   testWidgets('muat di semua ukuran layar', (tester) async {
-    await expectFits(tester, const MainPage(), state: app);
-    await expectFits(tester, const NotificationsPage(), state: app);
+    server.app.selectTab(AppTab.favorites);
+    await expectFits(tester, const MainPage(), state: server.app);
+    await expectFits(tester, const NotificationsPage(), state: server.app);
   });
 }

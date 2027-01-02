@@ -1,19 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../models/order.dart';
 import '../../models/studio.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_chip.dart';
 import '../../widgets/app_icon.dart';
-import '../../widgets/app_text_field.dart';
+import '../../widgets/device.dart';
 import '../../widgets/overlays.dart';
+import '../../widgets/photo.dart';
 import '../../widgets/switch_row.dart';
 import '../admin_shell.dart';
 import '../admin_state.dart';
-import '../data/panel_bookings.dart';
+import '../data/panel_content.dart';
 import '../data/panel_partners.dart';
-import '../data/panel_support.dart';
 import '../pages/banners_page.dart' show requiredError;
 import '../pages/studios_page.dart' show PhotoRow;
 import '../widgets/panel_dialog.dart';
@@ -21,6 +20,9 @@ import '../widgets/panel_parts.dart';
 import '../widgets/panel_table.dart';
 
 const minPhotos = StudioApplication.minPhotos;
+
+/// Harga sewa per jam paling murah yang diterima server.
+const minPrice = 1000;
 
 /// Pilihan yang bisa lebih dari satu, mis. fasilitas.
 class ChipField extends StatelessWidget {
@@ -73,13 +75,18 @@ class ChipField extends StatelessWidget {
 }
 
 /// Foto yang bisa dihapus atau dijadikan sampul, dan kotak tambah foto.
-/// shortcut: fotonya diambil dari contoh, belum dari komputer. Pakai pemilih
-/// berkas setelah ada tempat menyimpan foto.
 class PhotoPicker extends StatelessWidget {
   const PhotoPicker(this.photos, {super.key, required this.onChanged});
 
   final List<String> photos;
   final VoidCallback onChanged;
+
+  Future<void> _add(BuildContext context) async {
+    final photo = await uploadPhoto(context);
+    if (photo == null) return;
+    photos.add(photo);
+    onChanged();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -140,11 +147,7 @@ class PhotoPicker extends StatelessWidget {
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: () {
-              photos.add(samplePhotos[photos.length % samplePhotos.length]);
-              onChanged();
-              context.toast('Foto terpasang');
-            },
+            onTap: () => _add(context),
             child: const Padding(
               padding: EdgeInsets.all(AppSpace.xl),
               child: Column(
@@ -152,7 +155,7 @@ class PhotoPicker extends StatelessWidget {
                 children: [
                   PanelText('Tambah foto', strong: true),
                   PanelCaption(
-                    'JPG atau PNG, lebar minimal 1200 px, maksimal 5 MB',
+                    'JPG, PNG, atau WebP. Ukurannya dikecilkan otomatis.',
                   ),
                 ],
               ),
@@ -164,6 +167,16 @@ class PhotoPicker extends StatelessWidget {
   }
 }
 
+/// Memilih lalu mengunggah satu foto. `null` kalau batal atau gagal.
+Future<String?> uploadPhoto(BuildContext context) async {
+  final admin = context.admin;
+  final bytes = await pickPhoto(context);
+  if (bytes == null || !context.mounted) return null;
+  String? photo;
+  await context.attempt(() async => photo = await admin.uploadPhoto(bytes));
+  return photo;
+}
+
 /// Menutup room meminta konfirmasi, membukanya langsung.
 Future<void> setRoomOpen(
   BuildContext context,
@@ -171,20 +184,20 @@ Future<void> setRoomOpen(
   required bool open,
 }) async {
   final admin = context.admin;
-  final upcoming = admin.upcomingIn(room).length;
+  final upcoming = admin.upcomingIn(room);
   if (!open) {
     final confirmed = await showPanelDialog(
       context,
       title: 'Tutup room ini sementara?',
       text:
           'Room hilang dari pilihan di aplikasi.'
-          '${upcoming == 0 ? '' : ' Ada $upcoming booking mendatang yang tetap harus dilayani.'}',
+          '${upcoming.isEmpty ? '' : ' Ada ${upcoming.length} booking mendatang yang tetap harus dilayani.'}',
       confirm: 'Tutup Room',
     );
     if (!confirmed || !context.mounted) return;
   }
-  admin.change(() => room.open = open);
-  context.toast('Perubahan disimpan');
+  final ok = await context.attempt(() => admin.saveRoom(room, open: open));
+  if (ok && context.mounted) context.toast('Perubahan disimpan');
 }
 
 /// Profil studio, foto, jam buka, dan daftar room.
@@ -196,30 +209,45 @@ class StudioProfilePage extends StatefulWidget {
 }
 
 class _StudioProfilePageState extends State<StudioProfilePage> {
-  late final _studio = context.admin.studio;
+  PanelStudio get _studio => context.admin.studio;
+  late String _name = _studio.name;
   late String _about = _studio.about;
   late String _address = _studio.address;
-  late String _rules = _studio.rules;
+  late String _rules = _studio.rules.join('\n');
   late String _whatsapp = _studio.whatsapp;
   late String _phone = _studio.phone;
   late final _facilities = {..._studio.facilities};
   bool _tried = false;
 
+  Future<void> _update(Map<String, dynamic> values) async {
+    final admin = context.admin;
+    if (await context.attempt(() => admin.saveStudio(values)) && mounted) {
+      context.toast('Perubahan disimpan');
+    }
+  }
+
   void _save() {
     setState(() => _tried = true);
-    if ([_about, _address, _whatsapp].any((text) => text.trim().isEmpty)) {
+    if ([
+      _name,
+      _about,
+      _address,
+      _whatsapp,
+    ].any((text) => text.trim().isEmpty)) {
       return;
     }
-    context.admin.saveStudio(() {
-      _studio
-        ..about = _about.trim()
-        ..address = _address.trim()
-        ..rules = _rules.trim()
-        ..whatsapp = _whatsapp.trim()
-        ..phone = _phone.trim()
-        ..facilities = {..._facilities};
+    _update({
+      'nama': _name.trim(),
+      'tentang': _about.trim(),
+      'alamat': _address.trim(),
+      'aturanStudio': [
+        for (final rule in _rules.split('\n'))
+          if (rule.trim().isNotEmpty) rule.trim(),
+      ],
+      'whatsapp': _whatsapp.trim(),
+      if (_phone.trim().isNotEmpty) 'telepon': _phone.trim(),
+      'fasilitas': [..._facilities],
     });
-    context.toast('Perubahan disimpan');
   }
 
   Future<void> _editPhotos() async {
@@ -227,9 +255,7 @@ class _StudioProfilePageState extends State<StudioProfilePage> {
     final confirmed = await showPanelDialog(
       context,
       title: 'Atur foto',
-      text:
-          'Minimal $minPhotos foto, lebar minimal 1200 px. Klik foto buat '
-          'menjadikannya sampul.',
+      text: 'Minimal $minPhotos foto. Klik foto buat menjadikannya sampul.',
       confirm: 'Simpan',
       canConfirm: () => photos.length >= minPhotos,
       children: (_, update) => [
@@ -239,60 +265,48 @@ class _StudioProfilePageState extends State<StudioProfilePage> {
       ],
     );
     if (!confirmed || !mounted) return;
-    context.admin.saveStudio(() => _studio.photos = photos);
-    context.toast('Perubahan disimpan');
+    await _update({'foto': photos});
   }
 
   Future<void> _editHours() async {
-    final hours = {..._studio.hours};
-    String label(int hour) => '$hour:00';
+    final OpenHours hours = {
+      for (final group in dayGroups.keys)
+        group: _studio.hours[group] ?? (10, 22),
+    };
     int hour(String label) => int.parse(label.split(':').first);
     final confirmed = await showPanelDialog(
       context,
       title: 'Jam buka',
       confirm: 'Simpan',
-      canConfirm: () => hours.values.every((h) => h == null || h.$1 < h.$2),
+      canConfirm: () => hours.values.every((h) => h.$1 < h.$2),
       children: (_, update) => [
         for (final MapEntry(key: day, value: open) in hours.entries)
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: AppSpace.sm,
             children: [
-              Row(
-                children: [
-                  Expanded(child: PanelText(day, strong: true)),
-                  AppSwitch(
-                    label: day,
-                    value: open != null,
-                    onChanged: (on) {
-                      hours[day] = on ? (openHour, closeHour) : null;
-                      update();
-                    },
-                  ),
-                ],
-              ),
-              if (open != null)
-                FieldPair(
-                  PanelSelect(
-                    'Buka',
-                    [for (var h = openHour; h < closeHour; h++) label(h)],
-                    selected: label(open.$1),
-                    onSelected: (value) {
-                      hours[day] = (hour(value), open.$2);
-                      update();
-                    },
-                  ),
-                  PanelSelect(
-                    'Tutup',
-                    [for (var h = openHour + 1; h <= closeHour; h++) label(h)],
-                    selected: label(open.$2),
-                    error: open.$1 < open.$2 ? null : 'Harus setelah jam buka.',
-                    onSelected: (value) {
-                      hours[day] = (open.$1, hour(value));
-                      update();
-                    },
-                  ),
+              PanelText(dayGroups[day]!, strong: true),
+              FieldPair(
+                PanelSelect(
+                  'Buka',
+                  [for (var h = 0; h <= 22; h++) hourLabel(h)],
+                  selected: hourLabel(open.$1),
+                  onSelected: (value) {
+                    hours[day] = (hour(value), open.$2);
+                    update();
+                  },
                 ),
+                PanelSelect(
+                  'Tutup',
+                  [for (var h = 1; h <= 24; h++) hourLabel(h)],
+                  selected: hourLabel(open.$2),
+                  error: open.$1 < open.$2 ? null : 'Harus setelah jam buka.',
+                  onSelected: (value) {
+                    hours[day] = (open.$1, hour(value));
+                    update();
+                  },
+                ),
+              ),
             ],
           ),
         const PanelNote(
@@ -301,8 +315,7 @@ class _StudioProfilePageState extends State<StudioProfilePage> {
       ],
     );
     if (!confirmed || !mounted) return;
-    context.admin.saveStudio(() => _studio.hours = hours);
-    context.toast('Perubahan disimpan');
+    await _update({'jamBuka': hoursJson(hours)});
   }
 
   @override
@@ -313,11 +326,10 @@ class _StudioProfilePageState extends State<StudioProfilePage> {
       title: 'Studio & Room',
       area: PanelArea.studioProfile,
       children: [
-        if (!_studio.published && _studio.offReason == null)
+        if (_studio.offReason case final reason?)
           PanelAlert(
-            'Studio belum tampil di aplikasi',
-            'Lengkapi dulu: ${_studio.missing.join(', ')}. Setelah lengkap, '
-                'studio langsung tampil.',
+            'Studio lagi dinonaktifkan tim Senada',
+            '$reason. Studio nggak muncul di pencarian dan nggak bisa dipesan.',
           ),
         TwoColumns(
           main: [
@@ -329,13 +341,12 @@ class _StudioProfilePageState extends State<StudioProfilePage> {
                   ? const StatusDot('Tampil di aplikasi', StatusKind.success)
                   : const StatusDot('Belum tampil', StatusKind.neutral),
               children: [
-                AppTextField(
-                  label: 'Nama studio',
-                  hint: '',
-                  value: _studio.name,
-                  help: 'Hubungi tim Senada kalau mau ganti nama.',
-                  radius: AppRadius.field,
-                  onTap: () => context.toast('Membuka WhatsApp'),
+                PanelField(
+                  'Nama studio',
+                  text: _name,
+                  maxLength: 40,
+                  error: required(_name),
+                  onChanged: (text) => setState(() => _name = text),
                 ),
                 PanelField(
                   'Tentang studio',
@@ -354,7 +365,7 @@ class _StudioProfilePageState extends State<StudioProfilePage> {
                 ),
                 ChipField(
                   'Fasilitas',
-                  admin.facilities.keys,
+                  {...admin.options(OptionKind.facilities), ..._facilities},
                   selected: _facilities,
                   onChanged: () => setState(() {}),
                 ),
@@ -416,23 +427,18 @@ class _StudioProfilePageState extends State<StudioProfilePage> {
                     ],
                     rows: [
                       for (final room in _studio.rooms)
-                        PanelRow(
-                          [
-                            PanelText(room.name, strong: true),
-                            room.type,
-                            '${room.capacity} orang',
-                            rupiah(room.price),
-                            AppSwitch(
-                              label: room.name,
-                              value: room.open,
-                              onChanged: (open) =>
-                                  setRoomOpen(context, room, open: open),
-                            ),
-                          ],
-                          onTap: () => context.open(
-                            '/room/${Uri.encodeComponent(room.name)}',
+                        PanelRow([
+                          PanelText(room.name, strong: true),
+                          room.type,
+                          '${room.capacity} orang',
+                          rupiah(room.price),
+                          AppSwitch(
+                            label: room.name,
+                            value: room.open,
+                            onChanged: (open) =>
+                                setRoomOpen(context, room, open: open),
                           ),
-                        ),
+                        ], onTap: () => context.open('/room/${room.id}')),
                     ],
                   ),
               ],
@@ -449,12 +455,7 @@ class _StudioProfilePageState extends State<StudioProfilePage> {
                 else ...[
                   ClipRRect(
                     borderRadius: BorderRadius.circular(AppRadius.tag),
-                    child: Image.asset(
-                      _studio.photos.first,
-                      height: 180,
-                      fit: BoxFit.cover,
-                      excludeFromSemantics: true,
-                    ),
+                    child: Photo(_studio.photos.first, height: 180),
                   ),
                   PhotoRow(
                     _studio.photos.skip(1).toList(),
@@ -468,8 +469,9 @@ class _StudioProfilePageState extends State<StudioProfilePage> {
               title: 'Jam buka',
               spacing: AppSpace.md,
               children: [
-                for (final day in _studio.hours.keys)
-                  InfoRow(day, _studio.hoursLabel(day)),
+                for (final MapEntry(key: group, value: days)
+                    in dayGroups.entries)
+                  InfoRow(days, _studio.hoursLabel(group)),
                 PanelButton.outline('Ubah Jam', onPressed: _editHours),
               ],
             ),
@@ -481,63 +483,60 @@ class _StudioProfilePageState extends State<StudioProfilePage> {
 }
 
 class EditRoomPage extends StatefulWidget {
-  const EditRoomPage(this.name, {super.key});
+  const EditRoomPage(this.id, {super.key});
 
   /// `baru` untuk room baru.
-  final String name;
+  final String id;
 
   @override
   State<EditRoomPage> createState() => _EditRoomPageState();
 }
 
 class _EditRoomPageState extends State<EditRoomPage> {
-  late final _studio = context.admin.studio;
-  late final _room = _studio.rooms
-      .where((room) => room.name == widget.name)
-      .firstOrNull;
+  PanelStudio get _studio => context.admin.studio;
+  PanelRoom? get _room => _studio.room(widget.id);
   late String _name = _room?.name ?? '';
-  late String _type = _room?.type ?? context.admin.roomTypes.keys.first;
+  late String? _type = _room?.type;
   late String _size = _room?.size ?? '';
   late int _capacity = _room?.capacity ?? 0;
   late int _price = _room?.price ?? 0;
-  late final _categories = {...?_room?.categories};
   bool _tried = false;
 
   String? get _nameProblem {
     final name = _name.trim();
-    final admin = context.admin;
     if (_studio.rooms.any(
-      (r) => r != _room && r.name.toLowerCase() == name.toLowerCase(),
+      (r) => r.id != widget.id && r.name.toLowerCase() == name.toLowerCase(),
     )) {
       return 'Sudah ada room dengan nama ini.';
-    }
-    if (_room != null &&
-        name != _room.name &&
-        admin.studioBookings.any((b) => b.room == _room.name)) {
-      return 'Namanya nggak bisa diganti karena sudah dipakai di booking.';
     }
     return requiredError(_tried, _name);
   }
 
-  void _save() {
+  Future<void> _save() async {
     setState(() => _tried = true);
-    if (_nameProblem != null ||
+    final type = _type ?? _types.firstOrNull;
+    if (type == null ||
+        _nameProblem != null ||
         _size.trim().isEmpty ||
         _capacity <= 0 ||
-        _price <= 0) {
+        _price < minPrice) {
       return;
     }
-    context.admin.saveStudio(() {
-      final room = _room ?? PanelRoom('', _type, 0);
-      room
-        ..name = _name.trim()
-        ..type = _type
-        ..size = _size.trim()
-        ..capacity = _capacity
-        ..price = _price
-        ..categories = {..._categories};
-      if (_room == null) _studio.rooms.add(room);
-    });
+    final admin = context.admin;
+    final saved = await context.attempt(
+      () => admin.saveRoom(
+        PanelRoom(
+          _name.trim(),
+          type,
+          _price,
+          id: _room?.id,
+          capacity: _capacity,
+          size: _size.trim(),
+          open: _room?.open ?? true,
+        ),
+      ),
+    );
+    if (!saved || !mounted) return;
     context.toast('Perubahan disimpan');
     context.goTo('/room');
   }
@@ -563,7 +562,10 @@ class _EditRoomPageState extends State<EditRoomPage> {
       ],
     );
     if (!confirmed || !mounted) return;
-    admin.change(() => _studio.rooms.remove(room));
+    final deleted = await context.attempt(
+      () => admin.act('DELETE', '/rooms/${room.id}', const {'studios'}),
+    );
+    if (!deleted || !mounted) return;
     context.toast('Sudah dihapus');
     context.goTo('/room');
   }
@@ -572,7 +574,7 @@ class _EditRoomPageState extends State<EditRoomPage> {
   Widget build(BuildContext context) {
     final admin = context.admin;
     final room = _room;
-    if (room == null && widget.name != 'baru') {
+    if (room == null && widget.id != 'baru') {
       return const PanelScaffold(
         title: 'Room nggak ketemu',
         back: true,
@@ -585,9 +587,8 @@ class _EditRoomPageState extends State<EditRoomPage> {
         ],
       );
     }
-    final rent = _price * sessionHours;
-    final price = admin.rules.priceOf(rent);
-    String percent(String rule) => '${admin.rules.safe(rule)}%';
+    final rules = admin.currentRules;
+    final price = rules?.priceOf(_price);
     String? positive(int value) => _tried && value <= 0 ? 'Wajib diisi.' : null;
     return PanelScaffold(
       title: room?.name ?? 'Tambah room',
@@ -615,12 +616,8 @@ class _EditRoomPageState extends State<EditRoomPage> {
                   ),
                   PanelSelect(
                     'Tipe',
-                    {
-                      _type,
-                      for (final type in admin.roomTypes.entries)
-                        if (type.value) type.key,
-                    }.toList(),
-                    selected: _type,
+                    _types,
+                    selected: _type ?? _types.firstOrNull ?? '',
                     onSelected: (type) => setState(() => _type = type),
                   ),
                 ),
@@ -652,15 +649,11 @@ class _EditRoomPageState extends State<EditRoomPage> {
                   number: true,
                   maxLength: 7,
                   help: _price == 0 ? null : rupiah(_price),
-                  error: positive(_price),
+                  error: _tried && _price < minPrice
+                      ? 'Minimal ${rupiah(minPrice)}.'
+                      : null,
                   onChanged: (text) =>
                       setState(() => _price = int.tryParse(text) ?? 0),
-                ),
-                ChipField(
-                  'Kategori',
-                  admin.categories.keys,
-                  selected: _categories,
-                  onChanged: () => setState(() {}),
                 ),
               ],
             ),
@@ -690,39 +683,47 @@ class _EditRoomPageState extends State<EditRoomPage> {
             ),
           ],
           side: [
-            PanelCard(
-              title: 'Yang dibayar penyewa',
-              text: 'Satu sesi, $sessionHours jam',
-              spacing: AppSpace.md,
-              children: [
-                InfoRow('Sewa studio ($sessionHours jam)', rupiah(rent)),
-                for (final fee in PanelRules.fees)
-                  InfoRow(fee, rupiah(admin.rules.safe(fee))),
-                InfoRow('PPN (${percent(PanelRules.tax)})', rupiah(price.tax)),
-                const Divider(),
-                InfoRow('Total dibayar', rupiah(price.total), strong: true),
-              ],
-            ),
-            PanelCard(
-              title: 'Yang kamu terima',
-              spacing: AppSpace.md,
-              children: [
-                InfoRow('Sewa studio', rupiah(rent)),
-                InfoRow(
-                  'Komisi (${percent(PanelRules.commission)})',
-                  '−${rupiah(price.commission)}',
-                ),
-                const Divider(),
-                InfoRow(
-                  'Diterima',
-                  rupiah(rent - price.commission),
-                  strong: true,
-                ),
-              ],
-            ),
+            if (rules != null && price != null)
+              PanelCard(
+                title: 'Yang dibayar penyewa',
+                text: 'Satu sesi, ${price.hours} jam',
+                spacing: AppSpace.md,
+                children: [
+                  InfoRow(
+                    'Sewa studio (${price.hours} jam)',
+                    rupiah(price.rent),
+                  ),
+                  InfoRow('Biaya layanan', rupiah(price.serviceFee)),
+                  InfoRow('Biaya aplikasi', rupiah(price.appFee)),
+                  InfoRow('PPN (${price.taxPercent}%)', rupiah(price.tax)),
+                  const Divider(),
+                  InfoRow('Total dibayar', rupiah(price.total), strong: true),
+                ],
+              ),
+            if (rules != null && price != null)
+              PanelCard(
+                title: 'Yang kamu terima',
+                spacing: AppSpace.md,
+                children: [
+                  InfoRow('Sewa studio', rupiah(price.rent)),
+                  InfoRow(
+                    'Komisi (${rules.commission}%)',
+                    '−${rupiah(rules.commissionOf(price.rent))}',
+                  ),
+                  const Divider(),
+                  InfoRow(
+                    'Diterima',
+                    rupiah(price.rent - rules.commissionOf(price.rent)),
+                    strong: true,
+                  ),
+                ],
+              ),
           ],
         ),
       ],
     );
   }
+
+  List<String> get _types =>
+      {?_room?.type, ...context.admin.options(OptionKind.roomTypes)}.toList();
 }

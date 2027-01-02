@@ -1,11 +1,13 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../models/dates.dart';
 import '../models/order.dart';
 import '../models/studio.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/device.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_card.dart';
 import '../widgets/app_icon.dart';
@@ -20,11 +22,11 @@ import 'orders_page.dart';
 import 'reschedule_page.dart';
 
 class OrderDetailPage extends StatelessWidget {
-  const OrderDetailPage(this.order, {super.key});
+  const OrderDetailPage(this.initial, {super.key});
 
-  final Order order;
+  final Order initial;
 
-  Future<void> _cancelUnpaid(BuildContext context) async {
+  Future<void> _cancelUnpaid(BuildContext context, Order order) async {
     final confirmed = await showAppDialog(
       context,
       title: 'Batalkan booking?',
@@ -34,10 +36,10 @@ class OrderDetailPage extends StatelessWidget {
       confirm: 'Ya, Batalkan',
     );
     // Waktunya bisa habis selama dialog terbuka.
-    if (!confirmed || !context.mounted || order.status != OrderStatus.unpaid) {
-      return;
-    }
-    context.app.cancelOrder(order);
+    if (!confirmed || !context.mounted) return;
+    if (context.app.latest(order).status != OrderStatus.unpaid) return;
+    final done = await context.attempt(() => context.app.cancelOrder(order));
+    if (!done || !context.mounted) return;
     context.openOrders(
       history: true,
       message: 'Booking dibatalkan',
@@ -45,10 +47,18 @@ class OrderDetailPage extends StatelessWidget {
     );
   }
 
+  Future<void> _reportArrival(BuildContext context, Order order) async {
+    if (await context.attempt(() => context.app.reportArrival(order)) &&
+        context.mounted) {
+      context.toast('Laporan terkirim ke studio');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = context.app;
-    final policy = _policy(context);
+    final order = app.latest(initial);
+    final policy = _policy(context, order);
     return AppPage(
       title: 'Detail Pesanan',
       spacing: AppSpace.md,
@@ -57,18 +67,18 @@ class OrderDetailPage extends StatelessWidget {
           'Hubungi Studio',
           icon: 'phone',
           padding: AppSpace.sm,
-          onPressed: () => showContactSheet(context),
+          onPressed: () => showContactSheet(context, order),
         ),
         OrderActionButton(order),
         gap: AppSpace.md,
       ),
       children: [
-        _code(context),
-        _studio(context),
+        _code(context, order),
+        _studio(context, order),
         PriceCard(
           order.pricing,
-          extra: _payment(context),
-          // shortcut: belum membuat berkas struk, perlu API atau plugin PDF.
+          extra: _payment(context, order),
+          // shortcut: belum membuat berkas struk, perlu plugin PDF.
           footer: order.paidAt == null
               ? null
               : AppButton(
@@ -76,16 +86,16 @@ class OrderDetailPage extends StatelessWidget {
                   icon: 'download',
                   iconSize: 20,
                   style: AppButtonStyle.text,
-                  onPressed: () => context.toast('Struk tersimpan di ponsel'),
+                  onPressed: () => context.comingSoon('Struk'),
                 ),
         ),
         ?policy,
         if (order.status == OrderStatus.unpaid)
           AppButton.outline(
             'Batalkan Pesanan',
-            onPressed: () => _cancelUnpaid(context),
+            onPressed: () => _cancelUnpaid(context, order),
           ),
-        if (order.canChange(app.now()))
+        if (order.canChange)
           ButtonPair(
             AppButton.outline(
               'Ubah Jadwal',
@@ -98,18 +108,27 @@ class OrderDetailPage extends StatelessWidget {
               onPressed: () => context.push(CancelPage(order)),
             ),
             gap: AppSpace.md,
+          )
+        else if (order.canCancel && order.status == OrderStatus.active)
+          AppButton.outline(
+            'Batalkan Pesanan',
+            onPressed: () => context.push(CancelPage(order)),
           ),
         if (order.status == OrderStatus.noShow)
           AppButton(
-            'Merasa datang? Laporkan',
+            order.reportedArrival
+                ? 'Laporan sudah dikirim ke studio'
+                : 'Merasa datang? Laporkan',
             style: AppButtonStyle.text,
-            onPressed: () => context.openSupport(order: order),
+            onPressed: order.reportedArrival
+                ? null
+                : () => _reportArrival(context, order),
           ),
       ],
     );
   }
 
-  Widget _code(BuildContext context) {
+  Widget _code(BuildContext context, Order order) {
     final colors = context.colors;
     return AppCard(
       child: Row(
@@ -159,7 +178,7 @@ class OrderDetailPage extends StatelessWidget {
     );
   }
 
-  Widget _studio(BuildContext context) {
+  Widget _studio(BuildContext context, Order order) {
     final colors = context.colors;
     return AppCard(
       child: Column(
@@ -193,7 +212,7 @@ class OrderDetailPage extends StatelessWidget {
     );
   }
 
-  List<Widget> _payment(BuildContext context) {
+  List<Widget> _payment(BuildContext context, Order order) {
     final colors = context.colors;
     Widget row(String label, String value, [Color? color]) => LabelValue(
       label,
@@ -214,7 +233,7 @@ class OrderDetailPage extends StatelessWidget {
       },
       if (order.status == OrderStatus.unpaid)
         Countdown(
-          order.payBefore!,
+          order.payBefore,
           builder: (_, left) => row('Sisa Waktu', left),
         ),
       if (order.paidAt case final paidAt?)
@@ -222,7 +241,7 @@ class OrderDetailPage extends StatelessWidget {
     ];
   }
 
-  Widget? _policy(BuildContext context) {
+  Widget? _policy(BuildContext context, Order order) {
     final refund = order.refund;
     switch (order.status) {
       case OrderStatus.unpaid:
@@ -230,24 +249,27 @@ class OrderDetailPage extends StatelessWidget {
           title: 'Kebijakan Pembatalan',
           text:
               'Belum dibayar, jadi bisa dibatalin tanpa biaya. Setelah '
-              'dibayar, ubah jadwal atau batal maksimal H-1.',
+              'dibayar, ada batas waktu buat ubah jadwal atau batal.',
         );
       case OrderStatus.active:
         return InfoBox(
           title: 'Kebijakan Pembatalan',
-          text: order.canChange(context.app.now())
-              ? 'Ubah jadwal atau batal maksimal H-1 sebelum sesi. Batas '
-                    'pesanan ini ${order.changeDeadline.dateLabel}.'
-              : 'Ubah jadwal atau batal maksimal H-1 sebelum sesi. Pesanan ini '
-                    'sudah lewat batasnya. Telat maksimal 15 menit.',
+          text: order.canChange
+              ? 'Ubah jadwal atau batal paling lambat '
+                    '${order.changeDeadline.dateLabel}.'
+              : 'Batas ubah jadwal pesanan ini '
+                    '${order.changeDeadline.dateLabel}, jadi sudah lewat. '
+                    'Telat maksimal ${order.lateMinutes} menit.',
         );
       case OrderStatus.expired:
         return const InfoBox(
           title: 'Waktu bayar habis',
-          text: 'Kode QR lewat 5 menit, jadi slotnya dilepas lagi.',
+          text: 'Batas bayarnya lewat, jadi slotnya dilepas lagi.',
         );
       case OrderStatus.noShow:
-        final limit = order.start.add(const Duration(minutes: 15)).timeLabel;
+        final limit = order.start
+            .add(Duration(minutes: order.lateMinutes))
+            .timeLabel;
         return InfoBox(
           title: 'Kamu ditandai tidak datang',
           text:
@@ -255,13 +277,13 @@ class OrderDetailPage extends StatelessWidget {
               'nggak bisa dikembalikan.',
         );
       case OrderStatus.cancelled when refund != null:
-        return _refund(context, refund);
+        return _refund(context, order, refund);
       default:
         return null;
     }
   }
 
-  Widget _refund(BuildContext context, Refund refund) {
+  Widget _refund(BuildContext context, Order order, Refund refund) {
     final amount = rupiah(refund.amount);
     if (refund.sentAt case final sentAt?) {
       return InfoBox(
@@ -276,9 +298,7 @@ class OrderDetailPage extends StatelessWidget {
         icon: 'warning',
         iconColor: context.colors.accentText,
         title: 'Refund ditahan',
-        text:
-            'Data rekeningnya belum cocok. $amount dikirim setelah kamu '
-            'perbaiki.',
+        text: '${refund.problem} $amount dikirim setelah kamu perbaiki.',
       );
     }
     if (refund.account case final account?) {
@@ -287,7 +307,7 @@ class OrderDetailPage extends StatelessWidget {
         text:
             '$amount masuk ke rekening kamu dalam 3–7 hari kerja.'
             '${refund.reason == RefundReason.customer ? ' Biaya layanan dan '
-                      'aplikasi ${rupiah(Pricing.serviceFee + Pricing.appFee)} '
+                      'aplikasi ${rupiah(order.pricing.fees)} '
                       'nggak dikembalikan.' : ''}',
         footer: account.label,
       );
@@ -295,42 +315,61 @@ class OrderDetailPage extends StatelessWidget {
     return InfoBox(
       icon: 'warning',
       iconColor: context.colors.accentText,
-      title: refund.reason == RefundReason.studio
-          ? 'Studio membatalkan sesi ini'
-          : 'Slotnya sudah dipesan orang lain',
+      title: refund.reason == RefundReason.latePayment
+          ? 'Slotnya sudah dipesan orang lain'
+          : 'Sesi ini dibatalkan',
       text:
-          '${refund.reason == RefundReason.studio ? 'Alat di '
-                    '${order.studio.name} rusak.' : 'Uangmu masuk setelah waktu '
-                    'bayar habis.'} '
-          '$amount kembali penuh, termasuk biaya layanan dan aplikasi. Isi '
-          'rekeningnya dulu, ya.',
+          '${refund.reason == RefundReason.latePayment ? 'Uangmu masuk setelah '
+                    'waktu bayar habis.' : 'Alasannya: ${refund.reasonText}.'} '
+          '${refund.reason == RefundReason.customer ? '$amount kembali ke kamu.' : '$amount '
+                    'kembali penuh, termasuk biaya layanan dan aplikasi.'} '
+          'Isi rekeningnya dulu, ya.',
     );
   }
 }
 
-/// shortcut: belum membuka aplikasi lain, perlu url_launcher dan nomor asli.
-Future<void> showContactSheet(BuildContext context) async {
-  final app = await showAppSheet<String>(
+Future<void> showContactSheet(BuildContext context, Order order) async {
+  ({String whatsapp, String phone})? contact;
+  await context.attempt(() async {
+    contact = await context.app.contact(order);
+  });
+  if (contact == null || !context.mounted) return;
+  final (:whatsapp, :phone) = contact!;
+  final options = [
+    if (whatsapp.isNotEmpty)
+      ('chat', 'WhatsApp', whatsapp, whatsappUri(whatsapp)),
+    if (phone.isNotEmpty)
+      ('phone', 'Telepon', phone, Uri(scheme: 'tel', path: phone)),
+  ];
+  if (options.isEmpty) {
+    context.toast('Studio ini belum mengisi kontak', icon: 'info');
+    return;
+  }
+  final link = await showAppSheet<Uri>(
     context,
     title: 'Hubungi Lewat',
     child: Builder(
       builder: (context) => Column(
         children: [
-          for (final (icon, name) in const [
-            ('chat', 'WhatsApp'),
-            ('phone', 'Telepon'),
-          ])
+          for (final (icon, name, number, link) in options)
             MenuRow(
               icon: icon,
               label: name,
-              detail: '0812-xxxx-xxxx',
+              detail: number,
               showArrow: false,
               dense: true,
-              onTap: () => Navigator.pop(context, name),
+              onTap: () => Navigator.pop(context, link),
             ),
         ],
       ),
     ),
   );
-  if (app != null && context.mounted) context.toast('Membuka $app');
+  if (link == null) return;
+  final opened = await launchUrl(
+    link,
+    mode: LaunchMode.externalApplication,
+  ).onError((_, _) => false);
+  if (!opened && context.mounted) {
+    context.toast('Aplikasinya belum bisa dibuka', icon: 'info');
+  }
 }

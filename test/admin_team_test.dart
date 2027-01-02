@@ -1,22 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:senada_studio/admin/admin_state.dart';
-import 'package:senada_studio/admin/data/panel_accounts.dart';
-import 'package:senada_studio/admin/data/panel_support.dart';
 
-import 'admin_helpers.dart';
+import 'fake_panel.dart';
 
 void main() {
-  Future<void> tap(WidgetTester tester, Finder finder) async {
-    await tester.ensureVisible(finder);
-    await tester.tap(finder);
-    await tester.pumpAndSettle();
-  }
-
-  testWidgets('balasan siap dikirim dan pesan pindah ke Diproses', (
-    tester,
-  ) async {
-    final admin = await pumpPanel(
+  testWidgets('balasan siap dikirim ke percakapannya', (tester) async {
+    final panel = await pumpPanel(
       tester,
       role: PanelRole.support,
       path: '/bantuan',
@@ -24,15 +14,14 @@ void main() {
     await tap(tester, find.text('Pakai Balasan Siap'));
     await tap(tester, find.text('Pakai'));
     await tap(tester, find.text('Kirim Balasan'));
-    expect(admin.tickets.first.replies.single, startsWith('Halo Yoga, '));
-    expect(admin.tickets.first.status, TicketStatus.progress);
-    expect(admin.openTickets, 3);
+    final (path, body) = panel.changes.single;
+    expect(path, 'POST /panel/tim/bantuan/tanya-1');
+    expect((body! as Json)['pesan'], startsWith('Halo Yoga, '));
+    expect((body as Json)['selesai'], isFalse);
   });
 
-  testWidgets('aturan baru divalidasi dan nggak mengubah pencairan lama', (
-    tester,
-  ) async {
-    final admin = await pumpPanel(
+  testWidgets('aturan baru divalidasi dan dikonfirmasi', (tester) async {
+    final panel = await pumpPanel(
       tester,
       role: PanelRole.admin,
       path: '/aturan',
@@ -50,51 +39,35 @@ void main() {
     await tap(tester, find.text('Simpan Perubahan'));
     expect(find.text('10% → 12%'), findsOneWidget);
     await tap(tester, find.text('Simpan'));
-    expect(admin.rules.numbers[PanelRules.commission], 12);
-    expect(admin.commissionPercent, 10);
+    final saved = panel.changes.single.$2! as Json;
+    expect(saved['komisi'], 12);
+    expect(saved['batasBayarMenit'], 5);
   });
 
-  testWidgets('akses yang dicabut nggak bisa masuk lagi', (tester) async {
-    final admin = await pumpPanel(tester, role: PanelRole.admin, path: '/tim');
-    await tap(tester, find.text('Reza Maulana'));
+  testWidgets('undang, lalu cabut akses anggota', (tester) async {
+    final panel = await pumpPanel(tester, role: PanelRole.admin, path: '/tim');
+    await tap(tester, find.text('Undang Anggota'));
+    await tester.enterText(field('nama@senada.example'), 'baru@senada.example');
+    await tester.pump();
+    await tap(tester, find.text('Kirim Undangan'));
+    expect(panel.changes.single.$2, {
+      'email': 'baru@senada.example',
+      'peran': 'keuangan',
+    });
+    expect(panel.login.sentTo, ['baru@senada.example']);
+
+    await tap(tester, find.text('reza@senada.example'));
     await tap(tester, find.text('Cabut akses'));
     await tap(tester, find.text('Cabut Akses'));
-    expect(
-      admin.checkPassword('reza@senada.example', temporaryPassword),
-      SignInResult.wrong,
-    );
-    expect(admin.log.first.text, 'Mencabut akses Reza Maulana');
+    expect(panel.changes.last.$1, 'DELETE /panel/tim/anggota/reza');
   });
 
   testWidgets('peran sendiri nggak bisa diubah', (tester) async {
     await pumpPanel(tester, role: PanelRole.admin, path: '/tim');
-    await tap(tester, find.text('Ayu Lestari'));
+    await tap(tester, find.text('ayu@senada.example'));
     expect(find.textContaining('Ini akunmu sendiri'), findsOneWidget);
     expect(find.text('Cabut akses'), findsNothing);
   });
 
-  test('undangan yang dibatalkan nggak berlaku lagi', () {
-    final admin = AdminState()..signIn(panelAccounts.first);
-    admin.invite(' Baru@Senada.example ', PanelRole.finance);
-    expect(
-      admin.inviteFor('baru@senada.example')!.account.role,
-      PanelRole.finance,
-    );
-    // Belum menerima undangan berarti belum bisa masuk.
-    expect(
-      admin.checkPassword('baru@senada.example', temporaryPassword),
-      SignInResult.wrong,
-    );
-    admin.removeMember(admin.members.last);
-    expect(admin.inviteFor('baru@senada.example'), isNull);
-  });
-
-  for (final path in ['/bantuan', '/aturan', '/tim', '/log', '/akun']) {
-    testWidgets('$path muat di layar lebar dan sempit', (tester) async {
-      for (final size in const [Size(1440, 1000), Size(700, 900)]) {
-        await pumpPanel(tester, role: PanelRole.admin, path: path, size: size);
-        expect(tester.takeException(), isNull, reason: '$path $size');
-      }
-    });
-  }
+  fits(PanelRole.admin, ['/bantuan', '/aturan', '/tim', '/log', '/akun']);
 }

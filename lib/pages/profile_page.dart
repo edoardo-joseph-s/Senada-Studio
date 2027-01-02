@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/api.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_page.dart';
+import '../widgets/app_text_field.dart';
 import '../widgets/menu_row.dart';
 import '../widgets/overlays.dart';
 import '../widgets/review_card.dart';
@@ -27,7 +29,20 @@ class ProfilePage extends StatelessWidget {
       cancel: 'Batal',
       confirm: 'Ya, Keluar',
     );
-    if (confirmed && context.mounted) context.app.signOut();
+    if (confirmed && context.mounted) await context.app.login.signOut();
+  }
+
+  Future<void> _deleteAccount(BuildContext context) async {
+    final deleted = await showAppSheet<bool>(
+      context,
+      title: 'Hapus Akun',
+      largeTitle: true,
+      child: const _DeleteAccount(),
+    );
+    if (deleted == true && context.mounted) {
+      context.goHome();
+      context.toast('Akun kamu sudah dihapus');
+    }
   }
 
   @override
@@ -49,7 +64,7 @@ class ProfilePage extends StatelessWidget {
           spacing: AppSpace.lg,
           children: [
             _account(context, app),
-            if (!app.signedIn) AppButton('Masuk', onPressed: app.signIn),
+            if (!app.signedIn) AppButton('Masuk', onPressed: context.signIn),
           ],
         ),
         if (app.signedIn) ...[
@@ -87,9 +102,8 @@ class ProfilePage extends StatelessWidget {
             'Kebijakan Privasi',
             () => context.push(const LegalPage.privacy()),
           ),
-          // Alur hapus akun butuh verifikasi, jadi ikut halaman autentikasi.
           if (app.signedIn)
-            row('trash', 'Hapus Akun', () => context.comingSoon('Hapus Akun')),
+            row('trash', 'Hapus Akun', () => _deleteAccount(context)),
         ]),
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -132,7 +146,7 @@ class ProfilePage extends StatelessWidget {
               ),
               if (app.signedIn) ...[
                 Text(app.email, style: caption),
-                Text(app.phone, style: caption),
+                if (app.phone.isNotEmpty) Text(app.phone, style: caption),
               ] else
                 Text('Masuk buat booking dan simpan studio.', style: caption),
             ],
@@ -158,5 +172,64 @@ class ProfileAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => photo == null
       ? AvatarCircle(size: size)
-      : CircleAvatar(radius: size / 2, backgroundImage: AssetImage(photo!));
+      : CircleAvatar(
+          radius: size / 2,
+          backgroundImage: NetworkImage(photoUrl(photo!)),
+          onBackgroundImageError: (_, _) {},
+        );
+}
+
+class _DeleteAccount extends StatefulWidget {
+  const _DeleteAccount();
+
+  @override
+  State<_DeleteAccount> createState() => _DeleteAccountState();
+}
+
+class _DeleteAccountState extends State<_DeleteAccount> {
+  final _password = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _delete() async {
+    try {
+      await context.app.deleteAccount(_password.text);
+      if (mounted) Navigator.pop(context, true);
+    } on ApiError catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpace.lg,
+      children: [
+        Text(
+          'Profil, ulasan, dan favorit kamu dihapus permanen. Uang pesanan yang '
+          'masih aktif hangus.',
+          style: AppText.body.copyWith(color: context.colors.textSecondary),
+        ),
+        AppTextField(
+          label: 'Kata Sandi',
+          hint: 'Ketik kata sandi buat lanjut',
+          icon: 'lock',
+          obscure: true,
+          controller: _password,
+          error: _error,
+          onChanged: (_) => setState(() => _error = null),
+        ),
+        AppButton(
+          'Hapus Akun Permanen',
+          onPressed: _password.text.isEmpty ? null : _delete,
+        ),
+      ],
+    );
+  }
 }

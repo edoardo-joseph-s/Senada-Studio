@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../data/sample_studios.dart';
 import '../models/search_filter.dart';
 import '../models/studio.dart';
 import '../theme/app_theme.dart';
@@ -8,12 +7,12 @@ import '../state/app_state.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_chip.dart';
 import '../widgets/app_icon.dart';
-import '../widgets/map_preview.dart';
 import '../widgets/overlays.dart';
 import '../widgets/promo_banner.dart';
 import '../widgets/search_field.dart';
 import '../widgets/section_header.dart';
 import '../widgets/studio_card.dart';
+import '../widgets/studio_map.dart';
 import '../widgets/studio_row.dart';
 import 'filter_sheet.dart';
 import 'location_sheet.dart';
@@ -39,10 +38,7 @@ class HomePage extends StatelessWidget {
             _header(context),
             _banners(context),
             _search(context),
-            _availableToday(context),
-            _nearest(context),
-            _topRated(context),
-            _map(context),
+            ..._studios(context),
           ],
         ),
       ),
@@ -103,31 +99,32 @@ class HomePage extends StatelessWidget {
     // Banner berikutnya mengintip 20px di kanan, seperti di design.
     final width =
         MediaQuery.sizeOf(context).width - 2 * AppSpace.screen - AppSpace.md;
+    final banners = context.app.banners;
+    if (banners.isEmpty) return const SizedBox.shrink();
     return HorizontalList(
       children: [
-        SizedBox(
-          width: width,
-          child: PromoBanner(
-            title: 'Masih ada slot malam ini',
-            subtitle: 'Gema Studio kosong jam 19:00 dan 20:00',
-            button: 'Lihat Slot',
-            photo: 'assets/images/home/banner_slot.jpg',
-            onPressed: () => context.bookStudio(SampleStudios.gema),
+        for (final banner in banners)
+          SizedBox(
+            width: width,
+            child: PromoBanner(
+              title: banner.title,
+              subtitle: banner.text,
+              button: banner.button,
+              photo: banner.photo,
+              onPressed: () => _openBanner(context, banner.target),
+            ),
           ),
-        ),
-        SizedBox(
-          width: width,
-          child: PromoBanner(
-            title: 'Jadwal kamu berubah?',
-            subtitle: 'Ganti jam langsung dari Detail Pesanan sampai H-1',
-            button: 'Lihat Pesanan',
-            photo: 'assets/images/home/banner_jadwal.jpg',
-            dimPhoto: true,
-            onPressed: () => context.openOrders(),
-          ),
-        ),
       ],
     );
+  }
+
+  /// [target] dari panel: `pesanan`, `studio/<id>`, atau `pencarian`.
+  void _openBanner(BuildContext context, String target) {
+    if (target == 'pesanan') return context.openOrders();
+    final studio = context.app.studios
+        ?.where((s) => target == 'studio/${s.id}')
+        .firstOrNull;
+    studio == null ? _openResults(context) : context.openStudio(studio);
   }
 
   void _openResults(
@@ -141,7 +138,8 @@ class HomePage extends StatelessWidget {
     final filter = await showFilterSheet(
       context,
       const SearchFilter(),
-      count: (filter) => filter.apply(SampleStudios.all, city).length,
+      count: (filter) =>
+          filter.apply(context.app.studios ?? const [], city).length,
     );
     if (filter != null && context.mounted) _openResults(context, filter);
   }
@@ -162,7 +160,10 @@ class HomePage extends StatelessWidget {
           gap: AppSpace.sm,
           children: [
             // Di design, kategori lain membuka Hasil Pencarian.
-            for (final category in studioCategories)
+            for (final category in [
+              allCategories,
+              ...context.app.choices('kategori'),
+            ])
               AppChip(
                 label: category,
                 selected: category == allCategories,
@@ -175,10 +176,44 @@ class HomePage extends StatelessWidget {
     );
   }
 
-  Widget _availableToday(BuildContext context) {
-    final studios = SampleStudios.all.where(
-      (s) => s.city.contains(context.app.city) && s.slots.isNotEmpty,
-    );
+  List<Widget> _studios(BuildContext context) {
+    final app = context.app;
+    final all = app.studios;
+    if (all == null) {
+      return [_padded(LoadState(app.studiosError, onRetry: app.touch))];
+    }
+    final studios = const SearchFilter().apply(all, app.city);
+    if (studios.isEmpty) {
+      return [
+        _padded(
+          EmptyState(
+            icon: 'location',
+            title: 'Belum ada studio di ${app.city}',
+            message: 'Coba pilih kota lain, atau cek lagi nanti.',
+            action: 'Pilih Lokasi',
+            onAction: () => showLocationSheet(context),
+          ),
+        ),
+      ];
+    }
+    return [
+      _availableToday(context, studios),
+      _nearest(context, studios),
+      _topRated(context, studios),
+      _map(context, studios),
+    ];
+  }
+
+  Widget _padded(Widget child) => Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: AppSpace.screen,
+      vertical: AppSpace.xl,
+    ),
+    child: child,
+  );
+
+  Widget _availableToday(BuildContext context, List<Studio> all) {
+    final studios = all.where((s) => s.slots.isNotEmpty);
     if (studios.isEmpty) return const SizedBox.shrink();
     return _Section(
       header: SectionHeader(
@@ -194,7 +229,7 @@ class HomePage extends StatelessWidget {
     );
   }
 
-  Widget _nearest(BuildContext context) {
+  Widget _nearest(BuildContext context, List<Studio> studios) {
     return _Section(
       header: SectionHeader(
         title: 'Studio Terdekat',
@@ -204,11 +239,7 @@ class HomePage extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen),
         child: Column(
           children: [
-            for (final (index, studio)
-                in StudioSort.nearest
-                    .apply(_inCity(context))
-                    .take(2)
-                    .indexed) ...[
+            for (final (index, studio) in studios.take(2).indexed) ...[
               if (index > 0)
                 Divider(height: 1, thickness: 1, color: context.colors.border),
               StudioRow(studio),
@@ -219,7 +250,7 @@ class HomePage extends StatelessWidget {
     );
   }
 
-  Widget _topRated(BuildContext context) {
+  Widget _topRated(BuildContext context, List<Studio> studios) {
     return _Section(
       header: SectionHeader(
         title: 'Populer & Rating Tertinggi',
@@ -228,12 +259,12 @@ class HomePage extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen),
-        child: StudioCard(studio: _topStudio(context), featured: true),
+        child: StudioCard(studio: _topStudio(studios), featured: true),
       ),
     );
   }
 
-  Widget _map(BuildContext context) {
+  Widget _map(BuildContext context, List<Studio> studios) {
     return _Section(
       header: SectionHeader(
         title: 'Jelajahi di Peta',
@@ -243,22 +274,23 @@ class HomePage extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen),
-        child: MapPreview(onTap: () => context.push(const MapPage())),
+        child: MapPreview(
+          studios,
+          label: 'Buka peta studio di sekitar',
+          onTap: () => context.push(const MapPage()),
+        ),
       ),
     );
   }
 
-  Iterable<Studio> _inCity(BuildContext context) =>
-      const SearchFilter().apply(SampleStudios.all, context.app.city);
-
   /// Kalau rating sama, yang ulasannya paling banyak.
-  Studio _topStudio(BuildContext context) => _inCity(context).reduce(
-    (a, b) =>
-        b.rating > a.rating ||
-            b.rating == a.rating && b.reviewCount > a.reviewCount
+  Studio _topStudio(List<Studio> studios) => studios.reduce((a, b) {
+    final (ratingA, ratingB) = (a.rating ?? 0, b.rating ?? 0);
+    return ratingB > ratingA ||
+            ratingB == ratingA && b.reviewCount > a.reviewCount
         ? b
-        : a,
-  );
+        : a;
+  });
 }
 
 class _Section extends StatelessWidget {

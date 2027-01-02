@@ -4,14 +4,19 @@ import '../../models/dates.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/overlays.dart';
+import '../../widgets/photo.dart';
 import '../../widgets/promo_banner.dart';
 import '../../widgets/switch_row.dart';
 import '../admin_shell.dart';
 import '../admin_state.dart';
 import '../data/panel_content.dart';
+import '../studio/rooms_page.dart' show uploadPhoto;
 import '../widgets/panel_dialog.dart';
 import '../widgets/panel_parts.dart';
 import '../widgets/panel_table.dart';
+
+Future<void> saveBanners(AdminState admin, List<PanelBanner> banners) =>
+    admin.saveContent('banner', [for (final b in banners) b.json]);
 
 class BannersPage extends StatelessWidget {
   const BannersPage({super.key});
@@ -20,7 +25,8 @@ class BannersPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final admin = context.admin;
     final canEdit = admin.access(PanelArea.content) == PanelAccess.edit;
-    void open(String id) => context.open('/banner/$id');
+    final banners = admin.banners;
+    void open(Object id) => context.open('/banner/$id');
     return PanelScaffold(
       title: 'Banner Beranda',
       area: PanelArea.content,
@@ -39,7 +45,7 @@ class BannersPage extends StatelessWidget {
             ),
           ],
         ),
-        if (admin.banners.isEmpty)
+        if (banners.isEmpty)
           const EmptyPanel(
             icon: 'image',
             title: 'Belum ada banner',
@@ -51,11 +57,10 @@ class BannersPage extends StatelessWidget {
               PanelColumn('Banner'),
               PanelColumn('Tombol', width: 130),
               PanelColumn('Tayang', width: 170),
-              PanelColumn('Dibuka', width: 80, end: true),
               PanelColumn('Tampil', width: 60),
             ],
             rows: [
-              for (final banner in admin.banners)
+              for (final (index, banner) in banners.indexed)
                 PanelRow([
                   Row(
                     spacing: AppSpace.md,
@@ -66,20 +71,17 @@ class BannersPage extends StatelessWidget {
                   ),
                   banner.button,
                   banner.schedule,
-                  banner.opened == null ? '—' : '${banner.opened}',
                   AppSwitch(
                     label: banner.title,
                     value: banner.on,
                     onChanged: canEdit
-                        ? (on) => admin.act(
-                            '${on ? 'Menyalakan' : 'Mematikan'} banner '
-                                '“${banner.title}”',
-                            'Banner',
-                            () => banner.on = on,
-                          )
+                        ? (on) => context.attempt(() {
+                            banner.on = on;
+                            return saveBanners(admin, banners);
+                          })
                         : null,
                   ),
-                ], onTap: () => open(banner.id)),
+                ], onTap: () => open(index)),
             ],
           ),
       ],
@@ -90,19 +92,22 @@ class BannersPage extends StatelessWidget {
 class BannerThumb extends StatelessWidget {
   const BannerThumb(this.photo, {super.key, this.height = 56});
 
-  final String photo;
+  /// `null` memakai gambar bawaan aplikasi.
+  final String? photo;
   final double height;
 
   @override
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(AppSpace.sm),
-    child: Image.asset(
-      photo,
-      width: 112,
-      height: height,
-      fit: BoxFit.cover,
-      excludeFromSemantics: true,
-    ),
+    child: photo == null
+        ? Image.asset(
+            'assets/images/home/banner_jadwal.jpg',
+            width: 112,
+            height: height,
+            fit: BoxFit.cover,
+            excludeFromSemantics: true,
+          )
+        : Photo(photo, width: 112, height: height),
   );
 }
 
@@ -112,7 +117,7 @@ String? requiredError(bool tried, String? value) =>
 
 const _pickPage = 'Pilih halaman';
 
-/// Isian "Buka halaman" untuk banner dan promo.
+/// Isian "Buka halaman" untuk banner.
 class AppPageSelect extends StatelessWidget {
   const AppPageSelect(
     this.page, {
@@ -126,18 +131,31 @@ class AppPageSelect extends StatelessWidget {
   final ValueChanged<String> onSelected;
 
   @override
-  Widget build(BuildContext context) => PanelSelect(
-    'Buka halaman',
-    appPages,
-    selected: page ?? _pickPage,
-    error: requiredError(tried, page),
-    onSelected: onSelected,
-  );
+  Widget build(BuildContext context) {
+    final pages = {
+      'Hasil Pencarian': 'pencarian',
+      'Pesanan': 'pesanan',
+      for (final studio in context.admin.studios)
+        'Detail Studio – ${studio.name}': 'studio/${studio.id}',
+    };
+    return PanelSelect(
+      'Buka halaman',
+      [_pickPage, ...pages.keys],
+      selected:
+          pages.entries.where((p) => p.value == page).firstOrNull?.key ??
+          _pickPage,
+      error: requiredError(tried, page),
+      onSelected: (name) {
+        if (pages[name] case final page?) onSelected(page);
+      },
+    );
+  }
 }
 
 class BannerEditPage extends StatefulWidget {
   const BannerEditPage(this.id, {super.key});
 
+  /// Urutannya di daftar, atau `baru`.
   final String id;
 
   @override
@@ -146,42 +164,24 @@ class BannerEditPage extends StatefulWidget {
 
 class _BannerEditPageState extends State<BannerEditPage> {
   static const _always = 'Tanpa batas';
-  // shortcut: gambar dipilih dari contoh. Pakai unggah berkas kalau tempat
-  // penyimpanannya sudah ada di backend.
-  static const _photos = {
-    'assets/images/home/banner_slot.jpg': 'studio-malam.jpg',
-    'assets/images/home/banner_jadwal.jpg': 'jadwal.jpg',
-    'assets/images/home/irama_space.jpg': 'ruang-latihan.jpg',
-    'assets/images/home/gema_studio.jpg': 'ruang-rekaman.jpg',
-  };
 
-  PanelBanner? _original;
-  late PanelBanner _draft;
-  bool _ready = false;
+  /// Dikosongkan selama daftarnya belum termuat.
+  PanelBanner? _loaded;
+  PanelBanner get _draft => _loaded ??= PanelBanner();
+  int? get _index => int.tryParse(widget.id);
   bool _tried = false;
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_ready) return;
-    _ready = true;
+  Future<void> _store(
+    List<PanelBanner> Function(List<PanelBanner> all) edit,
+    String done,
+  ) async {
     final admin = context.admin;
-    final b = admin.banners.where((b) => b.id == widget.id).firstOrNull;
-    _original = b;
-    _draft = b == null
-        ? PanelBanner(id: 'banner-${admin.now().microsecondsSinceEpoch}')
-        : PanelBanner(
-            id: b.id,
-            title: b.title,
-            text: b.text,
-            button: b.button,
-            page: b.page,
-            photo: b.photo,
-            start: b.start,
-            end: b.end,
-            opened: b.opened,
-            on: b.on,
-          );
+    final saved = await context.attempt(
+      () => saveBanners(admin, edit(admin.banners)),
+    );
+    if (!saved || !mounted) return;
+    context.toast(done);
+    context.goTo('/banner');
   }
 
   bool get _periodWrong =>
@@ -192,26 +192,18 @@ class _BannerEditPageState extends State<BannerEditPage> {
   void _save() {
     setState(() => _tried = true);
     final d = _draft;
-    if (d.page == null ||
+    if (d.target == null ||
         _periodWrong ||
         [d.title, d.text, d.button].any((text) => text.trim().isEmpty)) {
       return;
     }
-    final admin = context.admin;
-    final original = _original;
-    admin.act(
-      '${original == null ? 'Menambah' : 'Mengubah'} banner “${d.title}”',
-      'Banner',
-      () => original == null
-          ? admin.banners.add(d)
-          : admin.banners[admin.banners.indexOf(original)] = d,
-    );
-    context.toast('Perubahan disimpan');
-    context.goTo('/banner');
+    _store((all) {
+      final index = _index;
+      return index == null ? [...all, d] : (all..[index] = d);
+    }, 'Perubahan disimpan');
   }
 
   Future<void> _delete() async {
-    final admin = context.admin;
     final confirmed = await showPanelDialog(
       context,
       title: 'Hapus banner ini?',
@@ -219,13 +211,12 @@ class _BannerEditPageState extends State<BannerEditPage> {
       confirm: 'Hapus',
     );
     if (!confirmed || !mounted) return;
-    admin.act(
-      'Menghapus banner “${_original!.title}”',
-      'Banner',
-      () => admin.banners.remove(_original),
-    );
-    context.toast('Banner dihapus');
-    context.goTo('/banner');
+    await _store((all) => all..removeAt(_index!), 'Banner dihapus');
+  }
+
+  Future<void> _changePhoto() async {
+    final photo = await uploadPhoto(context);
+    if (photo != null && mounted) setState(() => _draft.photo = photo);
   }
 
   /// Tanggal dan jam; tanggal `Tanpa batas` mengosongkan jadwalnya.
@@ -274,6 +265,25 @@ class _BannerEditPageState extends State<BannerEditPage> {
 
   @override
   Widget build(BuildContext context) {
+    final banners = context.admin.banners;
+    final index = _index;
+    if (index != null && _loaded == null) {
+      if (index >= banners.length) {
+        return const PanelScaffold(
+          title: 'Edit banner',
+          back: true,
+          area: PanelArea.content,
+          children: [
+            EmptyPanel(
+              icon: 'image',
+              title: 'Banner nggak ketemu',
+              text: 'Cari lagi dari daftar banner.',
+            ),
+          ],
+        );
+      }
+      _loaded = banners[index];
+    }
     final d = _draft;
     VoidCallback? edit(VoidCallback action) =>
         context.ifCanEdit(PanelArea.content, action);
@@ -281,11 +291,13 @@ class _BannerEditPageState extends State<BannerEditPage> {
       String label,
       String text,
       String hint,
-      ValueChanged<String> onChanged,
-    ) => PanelField(
+      ValueChanged<String> onChanged, [
+      int max = 100,
+    ]) => PanelField(
       label,
       text: text,
       hint: hint,
+      maxLength: max,
       error: requiredError(_tried, text),
       onChanged: (value) => setState(() => onChanged(value)),
     );
@@ -294,9 +306,10 @@ class _BannerEditPageState extends State<BannerEditPage> {
       d.button,
       'Contoh: Lihat Slot',
       (text) => d.button = text,
+      30,
     );
     return PanelScaffold(
-      title: _original == null ? 'Tambah banner' : 'Edit banner',
+      title: index == null ? 'Tambah banner' : 'Edit banner',
       back: true,
       area: PanelArea.content,
       children: [
@@ -311,9 +324,9 @@ class _BannerEditPageState extends State<BannerEditPage> {
                 FieldPair(
                   button,
                   AppPageSelect(
-                    d.page,
+                    d.target,
                     tried: _tried,
-                    onSelected: (page) => setState(() => d.page = page),
+                    onSelected: (page) => setState(() => d.target = page),
                   ),
                 ),
                 _when('Mulai tayang', d.start, 9, (date) => d.start = date),
@@ -341,18 +354,14 @@ class _BannerEditPageState extends State<BannerEditPage> {
                         children: [
                           BannerThumb(d.photo, height: 64),
                           Expanded(
-                            child: TwoLines(_photos[d.photo]!, '1200 × 600 px'),
+                            child: TwoLines(
+                              d.photo == null ? 'Gambar bawaan' : 'Terpasang',
+                              'Paling pas 1200 × 600 px',
+                            ),
                           ),
                           PanelButton.outline(
                             'Ganti',
-                            onPressed: edit(() {
-                              final photos = _photos.keys.toList();
-                              final next = photos.indexOf(d.photo) + 1;
-                              setState(
-                                () => d.photo = photos[next % photos.length],
-                              );
-                              context.toast('Gambar banner diganti');
-                            }),
+                            onPressed: edit(_changePhoto),
                           ),
                         ],
                       ),
@@ -363,7 +372,7 @@ class _BannerEditPageState extends State<BannerEditPage> {
             ),
             ToolRow(
               start: [
-                if (_original != null)
+                if (index != null)
                   PanelButton(
                     'Hapus Banner',
                     style: AppButtonStyle.text,

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
 import '../widgets/app_button.dart';
+import '../widgets/photo.dart';
 
 /// Foto besar di atas halaman yang digelapkan.
 Future<void> showPhotoViewer(
@@ -70,7 +71,7 @@ class _PhotoViewerState extends State<_PhotoViewer> {
                   for (final photo in widget.photos)
                     ClipRRect(
                       borderRadius: BorderRadius.circular(AppRadius.tag),
-                      child: Image.asset(photo, fit: BoxFit.cover),
+                      child: Photo(photo),
                     ),
                 ],
               ),

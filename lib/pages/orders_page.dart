@@ -33,8 +33,10 @@ class OrdersPage extends StatelessWidget {
               title: 'Kamu belum masuk',
               message: 'Masuk buat lihat pesanan dan e-ticket kamu.',
               action: 'Masuk',
-              onAction: app.signIn,
+              onAction: context.signIn,
             )
+          : orders == null
+          ? LoadState(app.ordersError, onRetry: app.touch)
           : orders.isEmpty
           ? EmptyState(
               icon: app.showHistory ? 'clock' : 'calendar',
@@ -51,20 +53,23 @@ class OrdersPage extends StatelessWidget {
       children: [
         if (app.signedIn) ...[
           _Tabs(history: app.showHistory),
-          ..._sections(context, app, orders),
+          ..._sections(context, app, orders ?? const []),
         ],
       ],
     );
   }
 
-  List<Order> _orders(AppState app) {
+  List<Order>? _orders(AppState app) {
+    final all = app.orders;
+    if (all == null) return null;
     bool isOngoing(Order order) => const {
       OrderStatus.unpaid,
       OrderStatus.checking,
       OrderStatus.active,
+      OrderStatus.playing,
     }.contains(order.status);
     return [
-      for (final order in app.orders)
+      for (final order in all)
         if (isOngoing(order) != app.showHistory) order,
     ]..sort((a, b) => a.start.compareTo(b.start));
   }
@@ -78,7 +83,7 @@ class OrdersPage extends StatelessWidget {
     for (final order in app.showHistory ? orders.reversed : orders) {
       final title = app.showHistory
           ? order.start.monthLongLabel
-          : order.status == OrderStatus.active
+          : order.isPaid
           ? 'Jadwal Aktif'
           : 'Menunggu Pembayaran';
       (groups[title] ??= []).add(order);
@@ -181,7 +186,7 @@ class _OrderCard extends StatelessWidget {
             runSpacing: AppSpace.sm,
             children: [
               if (unpaid)
-                CountdownRow(order.payBefore!, label: 'Sisa waktu')
+                CountdownRow(order.payBefore, label: 'Sisa waktu')
               else
                 Text(
                   order.code,
@@ -238,12 +243,12 @@ class SessionInfo extends StatelessWidget {
             spacing: spacing,
             children: [
               Text(
-                order.studio.title,
+                order.studio.name,
                 style: AppText.label.copyWith(color: colors.textPrimary),
               ),
               Text(order.scheduleLabel, style: caption),
               Text(
-                '${order.roomLabel}${showHours ? ' ($sessionHours jam)' : ''}',
+                '${order.roomLabel}${showHours ? ' (${order.pricing.hours} jam)' : ''}',
                 style: caption,
               ),
             ],
@@ -278,13 +283,13 @@ class OrderActionButton extends StatelessWidget {
         'Cek Status',
         onPressed: () => context.openPayment(order),
       ),
-      OrderStatus.active => AppButton(
+      OrderStatus.active || OrderStatus.playing => AppButton(
         'Lihat E-Ticket',
         icon: 'qr',
         padding: inList ? AppSpace.lg : AppSpace.sm,
         onPressed: () => context.openTicket(order),
       ),
-      OrderStatus.done when order.review == null => AppButton(
+      OrderStatus.done when !order.reviewed => AppButton(
         'Tulis Ulasan',
         onPressed: () => context.writeReview(order),
       ),

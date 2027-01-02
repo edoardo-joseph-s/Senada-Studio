@@ -1,18 +1,19 @@
-import '../../data/sample_details.dart';
-
 enum GearCondition {
-  good('Baik'),
-  service('Perlu servis'),
-  broken('Nggak bisa dipakai');
+  good('Baik', 'baik'),
+  service('Perlu servis', 'servis'),
+  broken('Nggak bisa dipakai', 'rusak');
 
-  const GearCondition(this.label);
+  const GearCondition(this.label, this.key);
 
   final String label;
+
+  /// Namanya di server.
+  final String key;
 }
 
 /// Satu jenis alat di sebuah room.
 class Gear {
-  Gear(
+  const Gear(
     this.name,
     this.brand,
     this.count,
@@ -20,31 +21,28 @@ class Gear {
     this.condition = GearCondition.good,
   });
 
-  String name;
-  String brand;
-  int count;
-  String group;
-  GearCondition condition;
+  Gear.fromJson(Map<String, dynamic> json)
+    : name = json['nama'],
+      brand = json['merek'],
+      count = json['jumlah'],
+      group = json['kategori'],
+      condition = GearCondition.values.firstWhere(
+        (c) => c.key == json['kondisi'],
+      );
 
-  /// Ditampilkan di halaman Alat di Ruangan.
-  bool shown = true;
+  final String name;
+  final String brand;
+  final int count;
+  final String group;
+  final GearCondition condition;
+
+  Map<String, Object> get json => {
+    'nama': name,
+    'merek': brand,
+    'jumlah': count,
+    'kategori': group,
+    'kondisi': condition.key,
+  };
 }
 
-final gearGroups = SampleDetails.equipment.keys.toList();
-
-/// Alat yang sama dengan halaman Alat di Ruangan di aplikasi.
-List<Gear> sampleGear({bool ampInService = false}) => [
-  for (final MapEntry(key: group, value: items)
-      in SampleDetails.equipment.entries)
-    for (final (icon, name, brand, count) in items)
-      if (int.tryParse(count.split(' ').first) case final number?)
-        Gear(
-          name,
-          brand,
-          number,
-          group,
-          condition: ampInService && icon == 'amp'
-              ? GearCondition.service
-              : GearCondition.good,
-        ),
-];
+const gearGroups = ['Instrumen', 'Audio & Amplifier', 'Vokal & Aksesoris'];
