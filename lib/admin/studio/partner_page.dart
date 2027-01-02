@@ -669,12 +669,11 @@ class _PartnerPageState extends State<PartnerPage> {
     final fixCount =
         const ['', 'satu', 'dua', 'tiga'].elementAtOrNull(a.fixes.length) ??
         '${a.fixes.length}';
-    final (icon, title, text, label, kind) = switch (a.status) {
+    final (title, text, label, kind) = switch (a.status) {
       // Yang disetujui langsung diganti panel studionya.
       ApplicationStatus.draft ||
       ApplicationStatus.review ||
       ApplicationStatus.approved => (
-        'document',
         'Pengajuanmu lagi ditinjau',
         'Biasanya selesai dalam 2 hari kerja. Kami kabari lewat email begitu '
             'ada hasilnya.',
@@ -682,7 +681,6 @@ class _PartnerPageState extends State<PartnerPage> {
         StatusKind.waiting,
       ),
       ApplicationStatus.rejected => (
-        'close',
         'Pengajuanmu belum bisa disetujui',
         '${a.message}${a.message.endsWith('.') ? '' : '.'} Kamu boleh '
             'mengajukan lagi dengan data yang benar.',
@@ -690,7 +688,6 @@ class _PartnerPageState extends State<PartnerPage> {
         StatusKind.failed,
       ),
       ApplicationStatus.needsFix => (
-        'warning',
         'Ada yang perlu diperbaiki',
         'Perbaiki $fixCount hal di bawah, lalu kirim ulang. Data lain nggak '
             'perlu diisi lagi.',
@@ -711,18 +708,7 @@ class _PartnerPageState extends State<PartnerPage> {
     };
     final reviewed = a.status == ApplicationStatus.review ? null : a.reviewedAt;
     return [
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: AppSpace.screen,
-        children: [
-          CircleAvatar(
-            radius: 28,
-            backgroundColor: context.colors.accentSubtle,
-            child: AppIcon(icon, color: context.colors.accentText),
-          ),
-          Expanded(child: AuthTitle(title, text)),
-        ],
-      ),
+      AuthTitle(title, text),
       if (a.status == ApplicationStatus.needsFix)
         PanelCard(
           title: 'Yang perlu diperbaiki',
