@@ -1,11 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/api.dart';
 import '../models/dates.dart';
 import '../models/order.dart';
-import '../models/studio.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import 'app_button.dart';
+import 'overlays.dart';
 import 'section_header.dart';
 
 /// Kalender satu bulan. Yang bisa dipilih cuma [first] sampai [last].
@@ -162,21 +163,22 @@ class _CalendarPickerState extends State<CalendarPicker> {
   }
 }
 
-/// Pilihan jam. Satu ketukan memilih dua jam berurutan.
+/// Pilihan jam. Satu ketukan memilih satu sesi penuh.
 class SlotPicker extends StatelessWidget {
   const SlotPicker({
     super.key,
-    required this.studio,
-    required this.room,
-    required this.date,
+    required this.day,
+    required this.roomId,
+    this.error,
     required this.start,
     required this.onChanged,
     this.moving,
   });
 
-  final Studio studio;
-  final String room;
-  final DateTime date;
+  /// `null` selama jadwalnya belum termuat.
+  final DaySchedule? day;
+  final String roomId;
+  final ApiError? error;
 
   /// Jam mulai yang terpilih.
   final int? start;
@@ -187,7 +189,14 @@ class SlotPicker extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final caption = AppText.caption.copyWith(color: colors.textSecondary);
-    const hours = AppState.hours;
+    final day = this.day;
+    if (day == null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen),
+        child: LoadState(error, onRetry: context.app.touch),
+      );
+    }
+    final hours = [for (var h = day.open; h < day.close; h++) h];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpace.md,
@@ -202,7 +211,7 @@ class SlotPicker extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: AppSpace.xs),
                 child: Text(
-                  'Sewa $sessionHours jam per sesi. Jam di sebelahnya ikut '
+                  'Sewa ${day.hours} jam per sesi. Jam di sebelahnya ikut '
                   'kepilih.',
                   style: caption,
                 ),
@@ -211,8 +220,12 @@ class SlotPicker extends StatelessWidget {
                 Row(
                   spacing: AppSpace.sm,
                   children: [
-                    for (final hour in hours.sublist(row, row + 4))
-                      Expanded(child: _slot(context, hour)),
+                    for (var i = row; i < row + 4; i++)
+                      Expanded(
+                        child: i < hours.length
+                            ? _slot(context, day, hours[i])
+                            : const SizedBox.shrink(),
+                      ),
                   ],
                 ),
               Padding(
@@ -251,17 +264,11 @@ class SlotPicker extends StatelessWidget {
     );
   }
 
-  Widget _slot(BuildContext context, int hour) {
+  Widget _slot(BuildContext context, DaySchedule day, int hour) {
     final colors = context.colors;
-    final session = context.app.sessionStart(
-      studio,
-      room,
-      date,
-      hour,
-      moving: moving,
-    );
+    final session = day.sessionStart(roomId, hour, moving: moving);
     final selected =
-        start != null && hour >= start! && hour < start! + sessionHours;
+        start != null && hour >= start! && hour < start! + day.hours;
     final Color fill, line, text;
     if (selected) {
       (fill, line, text) = (colors.accent, colors.accent, colors.background);
@@ -306,22 +313,4 @@ class SlotPicker extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Tanggal terdekat yang masih punya sesi kosong, paling awal [from].
-DateTime firstFreeDate(
-  AppState app,
-  Studio studio,
-  String room,
-  DateTime from,
-  DateTime last,
-) {
-  for (var date = from; !date.isAfter(last); date = date.addDays(1)) {
-    if (AppState.hours.any(
-      (hour) => app.sessionStart(studio, room, date, hour) != null,
-    )) {
-      return date;
-    }
-  }
-  return from;
 }

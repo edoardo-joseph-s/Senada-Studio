@@ -1,23 +1,13 @@
+import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../data/sample_studios.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/menu_row.dart';
 import '../widgets/overlays.dart';
 import '../widgets/search_field.dart';
-
-const _regions = {
-  'Jakarta': [
-    'Jakarta Barat',
-    'Jakarta Pusat',
-    'Jakarta Selatan',
-    'Jakarta Timur',
-    'Jakarta Utara',
-  ],
-  'Sekitar Jakarta': ['Tangerang', 'Depok', 'Bekasi'],
-};
 
 Future<void> showLocationSheet(BuildContext context) => showAppSheet<void>(
   context,
@@ -26,19 +16,44 @@ Future<void> showLocationSheet(BuildContext context) => showAppSheet<void>(
   child: const _LocationList(),
 );
 
-/// Minta izin lokasi.
-/// shortcut: cuma dialog, belum membaca GPS atau membuka pengaturan ponsel.
-/// Tambah plugin lokasi kalau jarak studio sudah dihitung dari koordinat.
+/// Membaca posisi ponsel ke [AppState.position]. `false` kalau tidak diizinkan
+/// atau belum ketemu.
 Future<bool> askLocation(BuildContext context) async {
-  final allowed = await showAppDialog(
-    context,
-    title: 'Izinkan akses lokasi?',
-    message:
-        'Dipakai cuma buat mengurutkan studio terdekat waktu aplikasi dibuka.',
-    cancel: 'Nggak Dulu',
-    confirm: 'Izinkan',
-  );
-  if (!allowed && context.mounted) {
+  final app = context.app;
+  bool granted(LocationPermission permission) =>
+      permission == LocationPermission.always ||
+      permission == LocationPermission.whileInUse;
+  var permission = await Geolocator.checkPermission();
+  if (!context.mounted) return false;
+  if (permission == LocationPermission.denied) {
+    final allowed = await showAppDialog(
+      context,
+      title: 'Izinkan akses lokasi?',
+      message:
+          'Dipakai cuma buat mengurutkan studio terdekat waktu aplikasi '
+          'dibuka.',
+      cancel: 'Nggak Dulu',
+      confirm: 'Izinkan',
+    );
+    if (allowed) permission = await Geolocator.requestPermission();
+  }
+  if (granted(permission)) {
+    try {
+      final at = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          timeLimit: Duration(seconds: 15),
+        ),
+      );
+      app.setPosition(LatLng(at.latitude, at.longitude));
+      return true;
+    } on Exception {
+      if (context.mounted) {
+        context.toast('Lokasi belum ketemu. Nyalakan GPS, ya', icon: 'info');
+      }
+      return false;
+    }
+  }
+  if (context.mounted) {
     await showAppDialog(
       context,
       title: 'Lokasi belum diizinkan',
@@ -48,7 +63,7 @@ Future<bool> askLocation(BuildContext context) async {
       confirm: 'Pilih Area',
     );
   }
-  return allowed;
+  return false;
 }
 
 class _LocationList extends StatefulWidget {
@@ -66,8 +81,19 @@ class _LocationListState extends State<_LocationList> {
     Navigator.pop(context);
   }
 
+  Future<void> _useCurrent() async {
+    if (!await askLocation(context) || !mounted) return;
+    final nearest = context.app.nearestCity;
+    nearest == null
+        ? context.toast('Belum ada studio di dekatmu', icon: 'info')
+        : _select(nearest);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final cities = context.app
+        .choices('area')
+        .where((c) => c.toLowerCase().contains(_query.toLowerCase()));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpace.lg,
@@ -84,21 +110,15 @@ class _LocationListState extends State<_LocationList> {
               label: 'Pakai lokasi sekarang',
               showArrow: false,
               dense: true,
-              onTap: () async {
-                if (await askLocation(context) && mounted) {
-                  _select('Jakarta Barat');
-                }
-              },
+              onTap: _useCurrent,
             ),
           ],
         ),
-        for (final MapEntry(key: region, value: cities) in _regions.entries)
-          _region(
-            region,
-            cities
-                .where((c) => c.toLowerCase().contains(_query.toLowerCase()))
-                .toList(),
-          ),
+        for (final (region, cities) in [
+          ('Jakarta', cities.where((c) => c.startsWith('Jakarta'))),
+          ('Kota Lain', cities.where((c) => !c.startsWith('Jakarta'))),
+        ])
+          _region(region, cities.toList()),
       ],
     );
   }
@@ -123,7 +143,9 @@ class _LocationListState extends State<_LocationList> {
 
   Widget _city(String city) {
     final colors = context.colors;
-    final available = SampleStudios.all.any((s) => s.city.contains(city));
+    final available = (context.app.studios ?? const []).any(
+      (s) => s.city == city,
+    );
     return Semantics(
       button: true,
       enabled: available,

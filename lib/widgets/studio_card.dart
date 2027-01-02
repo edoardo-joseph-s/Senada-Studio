@@ -5,6 +5,7 @@ import '../pages/navigation.dart';
 import '../theme/app_theme.dart';
 import 'app_icon.dart';
 import 'bookmark_button.dart';
+import 'photo.dart';
 import 'rating_label.dart';
 
 /// Kartu studio dengan foto. Versi ringkas menampilkan jam kosong, versi
@@ -51,22 +52,16 @@ class StudioCard extends StatelessWidget {
                         borderRadius: const BorderRadius.vertical(
                           top: Radius.circular(AppRadius.card - 1),
                         ),
-                        child: Ink.image(
-                          image: AssetImage(studio.photo),
-                          fit: BoxFit.cover,
-                        ),
+                        child: Photo(studio.photo),
                       ),
                     ),
-                    Positioned(
-                      left: AppSpace.sm,
-                      top: AppSpace.sm,
-                      child: _Badge(
-                        label: featured
-                            ? 'Rating Tertinggi'
-                            : studio.distanceLabel,
-                        showStar: featured,
+                    if (featured ? 'Rating Tertinggi' : studio.distanceLabel
+                        case final label?)
+                      Positioned(
+                        left: AppSpace.sm,
+                        top: AppSpace.sm,
+                        child: _Badge(label: label, showStar: featured),
                       ),
-                    ),
                     Positioned(
                       right: 0,
                       top: 0,
@@ -114,7 +109,7 @@ class StudioCard extends StatelessWidget {
                                 [
                                   studio.room,
                                   studio.area,
-                                  if (featured) studio.distanceLabel,
+                                  if (featured) ?studio.distanceLabel,
                                 ].join(' · '),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -131,7 +126,8 @@ class StudioCard extends StatelessWidget {
                         spacing: AppSpace.sm,
                         runSpacing: AppSpace.sm,
                         children: [
-                          for (final slot in studio.slots) _SlotTag(slot),
+                          for (final slot in studio.slots.take(3))
+                            _SlotTag(slot),
                         ],
                       ),
                     if (wide)

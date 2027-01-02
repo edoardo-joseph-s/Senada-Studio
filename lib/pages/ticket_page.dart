@@ -9,69 +9,87 @@ import '../widgets/app_button.dart';
 import '../widgets/app_card.dart';
 import '../widgets/app_page.dart';
 import '../widgets/order_parts.dart';
-import '../widgets/overlays.dart';
+import '../widgets/device.dart';
 import 'payment_page.dart';
 
-class TicketPage extends StatelessWidget {
+class TicketPage extends StatefulWidget {
   const TicketPage(this.order, {super.key});
 
   final Order order;
 
   @override
+  State<TicketPage> createState() => _TicketPageState();
+}
+
+class _TicketPageState extends State<TicketPage> {
+  final _area = GlobalKey();
+  late Order order;
+
+  @override
   Widget build(BuildContext context) {
-    final today = context.app.now().dateOnly;
+    order = context.app.latest(widget.order);
     return AppPage(
       title: 'E-Ticket',
       spacing: AppSpace.lg,
-      // shortcut: belum menyimpan gambar, perlu plugin galeri.
       bottom: AppButton(
         'Simpan E-Ticket',
         icon: 'download',
         iconSize: 24,
-        onPressed: () => context.toast('E-Ticket tersimpan di galeri'),
+        onPressed: order.checkInQr == null
+            ? null
+            : () => saveToGallery(
+                context,
+                _area,
+                done: 'E-Ticket tersimpan di galeri',
+              ),
       ),
       children: [
-        TicketFrame(
-          children: [
-            _session(context),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpace.lg,
-                AppSpace.lg,
-                AppSpace.lg,
-                AppSpace.sm,
+        RepaintBoundary(
+          key: _area,
+          child: TicketFrame(
+            children: [
+              _session(context),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.lg,
+                  AppSpace.lg,
+                  AppSpace.lg,
+                  AppSpace.sm,
+                ),
+                child: switch (order.checkInQr) {
+                  final qr? => CheckInQr(qr, size: 198),
+                  null => Text(
+                    'E-Ticket ini sudah nggak berlaku.',
+                    textAlign: TextAlign.center,
+                    style: AppText.body.copyWith(
+                      color: context.colors.textSecondary,
+                    ),
+                  ),
+                },
               ),
-              child: GestureDetector(
-                // shortcut: di prototipe, menekan QR dianggap sudah discan
-                // resepsionis. Ganti dengan status dari server.
-                onTap: order.start.dateOnly == today
-                    ? () => context.toast('Check-in berhasil')
-                    : null,
-                child: const CheckInQr(size: 198),
+              const TicketTear(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.lg,
+                  AppSpace.sm,
+                  AppSpace.lg,
+                  AppSpace.lg,
+                ),
+                child: OrderSummary(
+                  order,
+                  showSchedule: false,
+                  rows: [
+                    ('Total Dibayar', '${rupiah(order.pricing.total)} (QRIS)'),
+                  ],
+                ),
               ),
-            ),
-            const TicketTear(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpace.lg,
-                AppSpace.sm,
-                AppSpace.lg,
-                AppSpace.lg,
-              ),
-              child: OrderSummary(
-                order,
-                showSchedule: false,
-                rows: [
-                  ('Total Dibayar', '${rupiah(order.pricing.total)} (QRIS)'),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
-        const InfoBox(
+        InfoBox(
           text:
-              'Telat maksimal 15 menit. Ubah jadwal atau batal maksimal H-1 '
-              'sebelum sesi.',
+              'Telat maksimal ${order.lateMinutes} menit. Ubah jadwal atau '
+              'batal paling lambat ${order.changeDeadline.dateLabel}.',
         ),
       ],
     );
@@ -82,6 +100,7 @@ class TicketPage extends StatelessWidget {
     const light = AppColors.alwaysLight;
     final colors = context.colors;
     final caption = AppText.caption.copyWith(color: light);
+    final day = context.app.schedule(order.studio, order.start);
     return Container(
       padding: const EdgeInsets.all(AppSpace.lg),
       decoration: const BoxDecoration(
@@ -117,49 +136,60 @@ class TicketPage extends StatelessWidget {
                 order.timeRange,
                 style: AppText.display.copyWith(color: light),
               ),
-              Text('$sessionHours jam di ${order.room}', style: caption),
+              Text(
+                '${order.pricing.hours} jam di ${order.room}',
+                style: caption,
+              ),
             ],
           ),
-          ExcludeSemantics(
-            child: Column(
-              spacing: AppSpace.sm,
-              children: [
-                Row(
-                  spacing: AppSpace.xxs,
-                  children: [
-                    for (final hour in AppState.hours)
-                      Expanded(
-                        child: Container(
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: light.withValues(
-                              alpha:
-                                  hour >= order.start.hour &&
-                                      hour < order.start.hour + sessionHours
-                                  ? 1
-                                  : 0.25,
+          if (day != null)
+            ExcludeSemantics(
+              child: Column(
+                spacing: AppSpace.sm,
+                children: [
+                  Row(
+                    spacing: AppSpace.xxs,
+                    children: [
+                      for (var hour = day.open; hour < day.close; hour++)
+                        Expanded(
+                          child: Container(
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: light.withValues(
+                                alpha:
+                                    hour >= order.start.hour &&
+                                        hour <
+                                            order.start.hour +
+                                                order.pricing.hours
+                                    ? 1
+                                    : 0.25,
+                              ),
+                              borderRadius: BorderRadius.circular(AppSpace.xxs),
                             ),
-                            borderRadius: BorderRadius.circular(AppSpace.xxs),
                           ),
                         ),
-                      ),
-                  ],
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    for (final hour in const [10, 14, 18, 22])
-                      Flexible(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text('$hour:00', style: caption),
+                    ],
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      for (var i = 0; i < 4; i++)
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              hourLabel(
+                                day.open + (day.close - day.open) * i ~/ 3,
+                              ),
+                              style: caption,
+                            ),
+                          ),
                         ),
-                      ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
         ],
       ),
     );

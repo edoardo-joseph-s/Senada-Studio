@@ -46,7 +46,7 @@ function kartuStudio(s, rooms, slot, tanggal, aturan, posisi) {
     id: s.id, nama: s.nama, area: s.area, kota: s.kota, lat: s.lat, lng: s.lng, foto: s.foto?.[0] ?? null,
     kategori: s.kategori, fasilitas: s.fasilitas, rating: rataRating(s.rating),
     aktif: s.aktif, alasanNonaktif: s.aktif ? null : s.alasanNonaktif ?? null,
-    tipe: termurah.tipe, kapasitas: Math.max(...rooms.map((r) => r.kapasitas)), hargaMulai: termurah.harga,
+    tipe: termurah.tipe, kapasitasMin: Math.min(...rooms.map((r) => r.kapasitas)), kapasitas: Math.max(...rooms.map((r) => r.kapasitas)), hargaMulai: termurah.harga,
     jamKosong: s.aktif ? [...new Set(kosong.flat())].sort((a, b) => a - b) : [],
     jarakKm: posisi && s.lat !== null ? jarakKm(posisi, s) : null,
   };
@@ -206,7 +206,7 @@ penyewa.post('/bookings/:kode/ulasan', masuk, async (req, res) => {
     if (b.status !== 'selesai') throw new Gagal(409, 'Ulasan bisa ditulis setelah sesi selesai.');
     if (b.diulas) throw new Gagal(409, 'Sesi ini sudah kamu ulas.');
     const u = {
-      kode, uid: b.uid, nama: req.user.nama, studioId: b.studioId, studioNama: b.studioNama, roomNama: b.roomNama, tipe: b.tipe,
+      kode, uid: b.uid, nama: req.user.nama, studioId: b.studioId, studioNama: b.studioNama, studioFoto: b.studioFoto ?? null, roomNama: b.roomNama, tipe: b.tipe,
       tanggal: b.tanggal, ...isi, dibuat: Date.now(), balasan: null, laporan: [], disembunyikan: null,
     };
     t.create(db.doc(`ulasan/${kode}`), u);

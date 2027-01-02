@@ -1,27 +1,33 @@
-class Review {
-  const Review({
-    required this.author,
-    required this.when,
-    required this.stars,
-    required this.room,
-    required this.text,
-    this.photos = const [],
-    this.reply,
-  });
+import 'dates.dart';
 
+class Review {
+  Review.fromJson(Map<String, dynamic> json)
+    : code = json['kode'],
+      author = json['nama'],
+      studioName = json['studioNama'],
+      studioPhoto = json['studioFoto'],
+      session = DateTime.parse(json['tanggal']),
+      at = wib(json['dibuat']),
+      stars = json['bintang'],
+      room = '${json['tipe']} Room · ${json['roomNama']}',
+      text = json['teks'],
+      photos = [...json['foto']],
+      reply = json['balasan']?['teks'],
+      hiddenReason = json['disembunyikan'];
+
+  /// Kode booking yang diulas.
+  final String code;
   final String author;
-  final String when;
+  final String studioName;
+  final String? studioPhoto;
+  final DateTime session;
+  final DateTime at;
   final int stars;
   final String room;
   final String text;
   final List<String> photos;
   final String? reply;
-}
 
-/// Jumlah ulasan per bintang, dari 5 ke 1, dihitung dari rata-ratanya.
-/// shortcut: perkiraan untuk data contoh, ganti dengan hitungan dari server.
-List<int> ratingSpread(double rating, int count) {
-  final three = (count * 0.025).round();
-  final four = (count * (5 - rating)).round() - 2 * three;
-  return [count - four - three, four, three, 0, 0];
+  /// Terisi kalau ulasannya disembunyikan tim Senada.
+  final String? hiddenReason;
 }

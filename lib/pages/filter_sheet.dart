@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/search_filter.dart';
+import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_chip.dart';
@@ -62,7 +63,10 @@ class _FilterOptions extends StatelessWidget {
             ),
         ]),
         _group(context, 'Kategori', [
-          for (final category in studioCategories)
+          for (final category in [
+            allCategories,
+            ...context.app.choices('kategori'),
+          ])
             AppChip(
               label: category,
               selected: category == filter.category,
@@ -94,7 +98,7 @@ class _FilterOptions extends StatelessWidget {
             ),
         ]),
         _group(context, 'Fasilitas', [
-          for (final facility in studioFacilities)
+          for (final facility in context.app.choices('fasilitas'))
             AppChip(
               label: facility,
               selected: filter.facilities.contains(facility),

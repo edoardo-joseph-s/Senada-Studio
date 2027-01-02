@@ -29,16 +29,19 @@ class _FavoritesPageState extends State<FavoritesPage> {
   @override
   Widget build(BuildContext context) {
     final app = context.app;
-    EmptyState? empty;
+    final saved = app.saved;
+    Widget? empty;
     if (!app.signedIn) {
       empty = EmptyState(
         icon: 'bookmark',
         title: 'Kamu belum masuk',
         message: 'Masuk buat simpan studio yang kamu suka.',
         action: 'Masuk',
-        onAction: app.signIn,
+        onAction: context.signIn,
       );
-    } else if (app.saved.isEmpty) {
+    } else if (saved == null) {
+      empty = LoadState(app.savedError, onRetry: app.touch);
+    } else if (saved.isEmpty) {
       empty = EmptyState(
         icon: 'bookmark',
         title: 'Belum ada favorit',
@@ -75,7 +78,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: AppSpace.md,
               children: [
-                for (final studio in _sort?.apply(app.saved) ?? app.saved)
+                for (final studio in _sort?.apply(saved!) ?? saved!)
                   _FavoriteCard(studio),
               ],
             ),
@@ -93,26 +96,25 @@ class _FavoriteCard extends StatelessWidget {
 
   void _remove(BuildContext context) {
     final app = context.app;
-    app.toggleSaved(studio);
+    context.toggleSaved(studio);
     context.toast(
       'Dihapus dari Favorit',
       action: 'Urungkan',
       onAction: () {
-        if (!app.saved.contains(studio)) app.toggleSaved(studio);
+        if (!app.isSaved(studio)) app.toggleSaved(studio).ignore();
       },
     );
   }
 
   String get _details {
     if (studio.isClosed) {
-      return 'Sedang tidak tersedia sampai ${studio.closedUntil}';
+      return 'Sedang tidak tersedia';
     }
     return [
       studio.slots.isEmpty
           ? 'Penuh hari ini'
           : 'Slot terdekat: ${studio.slots.first}',
       'Kapasitas ${studio.capacityLabel}',
-      ?studio.highlight,
     ].join(' · ');
   }
 
@@ -140,7 +142,7 @@ class _FavoriteCard extends StatelessWidget {
                   spacing: AppSpace.xs,
                   children: [
                     Text(
-                      studio.title,
+                      studio.name,
                       style: AppText.label.copyWith(color: colors.textPrimary),
                     ),
                     Row(
@@ -160,7 +162,10 @@ class _FavoriteCard extends StatelessWidget {
                       children: [
                         RatingLabel(studio),
                         Text(
-                          '(${studio.reviewCount}) · ${studio.distanceLabel}',
+                          [
+                            '(${studio.reviewCount})',
+                            ?studio.distanceLabel,
+                          ].join(' · '),
                           style: caption,
                         ),
                       ],

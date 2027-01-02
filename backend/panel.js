@@ -392,7 +392,7 @@ ubah('post', '/bantuan/:id', 'pengguna', 'Membalas bantuan', async (req, { pesan
     const perubahan = { status: selesai === true ? 'selesai' : 'diproses', petugas: req.staf.nama, diubah: now };
     if (isi) {
       perubahan.pesan = [...p.pesan, { dari: 'tim', nama: req.staf.nama, teks: isi, pada: now }];
-      kabari(t, `users/${p.uid}`, 'Tim Senada membalas', isi, p.kode);
+      kabari(t, `users/${p.uid}`, 'Tim Senada membalas', isi);
     }
     t.update(ref, perubahan);
   });

@@ -24,8 +24,21 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>tel</string>
+		<string>https</string>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Buat ambil foto profil dan foto ulasan.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Buat menampilkan studio yang paling dekat.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Buat menyimpan kode QR dan e-ticket ke galeri.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Buat memilih foto profil dan foto ulasan.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

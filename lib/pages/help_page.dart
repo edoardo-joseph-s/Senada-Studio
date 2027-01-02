@@ -1,32 +1,19 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/dates.dart';
+import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/app_page.dart';
+import '../widgets/menu_row.dart';
+import '../widgets/overlays.dart';
 import '../widgets/switch_row.dart';
 import 'navigation.dart';
+import 'support_page.dart';
 
 class HelpPage extends StatefulWidget {
   const HelpPage({super.key});
-
-  /// Di design cuma jawaban pertama yang ada isinya. Sisanya disusun dari
-  /// aturan di halaman lain.
-  static const questions = {
-    'Gimana cara booking studio?':
-        'Pilih studio, tanggal, dan jam, terus bayar pakai QRIS. E-Ticket '
-        'muncul setelah pembayaran berhasil.',
-    'Jadwal booking bisa diubah?':
-        'Bisa, maksimal H-1 sebelum sesi. Buka Detail Pesanan, terus pencet '
-        'Ubah Jadwal.',
-    'Kalau dibatalkan, dana balik?':
-        'Sewa studio dan PPN balik dalam 3–7 hari kerja kalau kamu batal '
-        'maksimal H-1. Biaya layanan dan aplikasi nggak dikembalikan.',
-    'Kode QR saya kedaluwarsa':
-        'Kode QR cuma berlaku 5 menit, habis itu slotnya dilepas lagi. Kamu '
-        'bisa pesan ulang selama slotnya belum diambil orang lain.',
-    'Boleh datang telat?': 'Boleh, maksimal 15 menit dari jam mulai.',
-  };
 
   @override
   State<HelpPage> createState() => _HelpPageState();
@@ -38,6 +25,9 @@ class _HelpPageState extends State<HelpPage> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final app = context.app;
+    final faq = app.faq;
+    final chats = app.supportChats ?? const <SupportChat>[];
     return AppPage(
       title: 'Pusat Bantuan',
       padding: AppPage.listPadding,
@@ -50,13 +40,25 @@ class _HelpPageState extends State<HelpPage> {
               style: AppText.subtitle.copyWith(color: colors.textPrimary),
             ),
             const SizedBox(height: AppSpace.xs),
-            for (final (index, MapEntry(key: question, value: answer))
-                in HelpPage.questions.entries.indexed) ...[
+            if (faq == null)
+              LoadState(app.errorOf('/konten/faq'), onRetry: app.touch),
+            for (final (index, (:question, :answer))
+                in (faq ?? const []).indexed) ...[
               if (index > 0) const Divider(),
               _question(context, index, question, answer),
             ],
           ],
         ),
+        if (chats.isNotEmpty)
+          SettingsGroup('Percakapanmu', bold: true, [
+            for (final chat in chats)
+              MenuRow(
+                icon: 'chat',
+                label: chat.topic,
+                detail: chat.messages.last.at.dayMonth,
+                onTap: () => context.push(SupportChatPage(chat.id)),
+              ),
+          ]),
         Container(
           padding: const EdgeInsets.all(AppSpace.lg),
           decoration: BoxDecoration(

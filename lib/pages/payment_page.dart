@@ -9,6 +9,7 @@ import '../widgets/app_button.dart';
 import '../widgets/app_card.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/app_page.dart';
+import '../widgets/device.dart';
 import '../widgets/order_parts.dart';
 import '../widgets/overlays.dart';
 import '../widgets/result_page.dart';
@@ -18,17 +19,27 @@ import 'studio_detail_page.dart';
 
 /// Satu halaman untuk semua tahap bayar, isinya mengikuti status pesanan.
 class PaymentPage extends StatelessWidget {
-  const PaymentPage(this.order, {super.key, this.loadQr = _sampleQr});
+  const PaymentPage(this.initial, {super.key});
 
-  final Order order;
-  final Future<void> Function() loadQr;
+  final Order initial;
 
-  static Future<void> _sampleQr() async {}
+  Future<void> _check(BuildContext context) async {
+    Order? checked;
+    await context.attempt(() async {
+      checked = await context.app.checkPayment(initial);
+    });
+    if (checked == null || !context.mounted) return;
+    if (checked!.status == OrderStatus.expired) {
+      context.toast('Pembayarannya belum masuk', icon: 'info');
+    } else if (checked!.status == OrderStatus.checking) {
+      context.toast('Masih dicek tim Senada', icon: 'clock');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    context.app;
+    final order = context.app.latest(initial);
     final total = '${rupiah(order.pricing.total)} (QRIS)';
     final home = AppButton.outline(
       'Kembali ke Beranda',
@@ -36,18 +47,13 @@ class PaymentPage extends StatelessWidget {
     );
     final grayPill = StatusPill(order.status.label, color: colors.textDisabled);
     return switch (order.status) {
-      OrderStatus.unpaid => _QrCode(order, loadQr),
+      OrderStatus.unpaid => _QrCode(order),
       OrderStatus.checking => ResultPage(
         icon: 'clock',
         title: 'Pembayaranmu lagi dicek',
         message: 'Biasanya selesai dalam 15 menit.',
         actions: [
-          AppButton(
-            'Cek Status',
-            onPressed: () {
-              context.app.checkLatePayment(order);
-            },
-          ),
+          AppButton('Cek Status', onPressed: () => _check(context)),
           home,
         ],
         children: [
@@ -66,7 +72,7 @@ class PaymentPage extends StatelessWidget {
       OrderStatus.expired => ResultPage(
         icon: 'clock',
         title: 'Waktu bayar habis',
-        message: 'Kode QR sudah lewat 5 menit, jadi slot kamu dilepas lagi.',
+        message: 'Kode QR sudah kedaluwarsa, jadi slot kamu dilepas lagi.',
         actions: [
           AppButton(
             'Pesan Ulang',
@@ -76,7 +82,7 @@ class PaymentPage extends StatelessWidget {
           AppButton(
             'Sudah terlanjur bayar?',
             style: AppButtonStyle.text,
-            onPressed: () => context.app.setStatus(order, OrderStatus.checking),
+            onPressed: () => _check(context),
           ),
         ],
         children: [
@@ -119,16 +125,18 @@ class PaymentPage extends StatelessWidget {
                   rows: [('Total Dibayar', total)],
                 ),
               ),
-              const TicketTear(),
-              const Padding(
-                padding: EdgeInsets.fromLTRB(
-                  AppSpace.lg,
-                  AppSpace.sm,
-                  AppSpace.lg,
-                  AppSpace.lg,
+              if (order.checkInQr case final qr?) ...[
+                const TicketTear(),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpace.lg,
+                    AppSpace.sm,
+                    AppSpace.lg,
+                    AppSpace.lg,
+                  ),
+                  child: CheckInQr(qr, size: 132),
                 ),
-                child: CheckInQr(size: 132),
-              ),
+              ],
             ],
           ),
         ],
@@ -139,8 +147,9 @@ class PaymentPage extends StatelessWidget {
 
 /// QR untuk ditunjukkan ke resepsionis.
 class CheckInQr extends StatelessWidget {
-  const CheckInQr({super.key, required this.size});
+  const CheckInQr(this.data, {super.key, required this.size});
 
+  final String data;
   final double size;
 
   @override
@@ -153,7 +162,7 @@ class CheckInQr extends StatelessWidget {
           'QR Check-in',
           style: AppText.subtitle.copyWith(color: colors.textPrimary),
         ),
-        SampleQr(size: size, label: 'Kode QR check-in'),
+        QrBox(data, size: size, label: 'Kode QR check-in'),
         Text(
           'Tunjukkan QR ini ke resepsionis pas kamu datang.',
           textAlign: TextAlign.center,
@@ -165,17 +174,23 @@ class CheckInQr extends StatelessWidget {
 }
 
 class _QrCode extends StatefulWidget {
-  const _QrCode(this.order, this.loadQr);
+  const _QrCode(this.order);
 
   final Order order;
-  final Future<void> Function() loadQr;
 
   @override
   State<_QrCode> createState() => _QrCodeState();
 }
 
 class _QrCodeState extends State<_QrCode> {
-  late Future<void> _qr = widget.loadQr();
+  Future<({String? text, String? image})>? _qr;
+  final _area = GlobalKey();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _qr ??= context.app.paymentQr(order);
+  }
 
   Order get order => widget.order;
 
@@ -195,16 +210,19 @@ class _QrCodeState extends State<_QrCode> {
               ? AppButton(
                   'Coba Lagi',
                   onPressed: () => setState(() {
-                    _qr = widget.loadQr();
+                    _qr = context.app.paymentQr(order);
                   }),
                 )
-              // shortcut: belum menyimpan gambar, perlu plugin galeri.
               : AppButton(
                   'Simpan Kode QR',
                   icon: 'download',
                   iconSize: 24,
                   onPressed: ready
-                      ? () => context.toast('Kode QR tersimpan di galeri')
+                      ? () => saveToGallery(
+                          context,
+                          _area,
+                          done: 'Kode QR tersimpan di galeri',
+                        )
                       : null,
                 ),
           children: [
@@ -221,10 +239,10 @@ class _QrCodeState extends State<_QrCode> {
                   style: AppText.display.copyWith(color: colors.accent),
                 ),
                 const SizedBox(height: AppSpace.xs),
-                CountdownRow(order.payBefore!, label: 'Berakhir dalam'),
+                CountdownRow(order.payBefore, label: 'Berakhir dalam'),
                 Text(
-                  'Batas bayar: ${order.payBefore!.dateLabel}, '
-                  '${order.payBefore!.timeLabel}',
+                  'Batas bayar: ${order.payBefore.dateLabel}, '
+                  '${order.payBefore.timeLabel}',
                   style: caption,
                 ),
               ],
@@ -250,7 +268,10 @@ class _QrCodeState extends State<_QrCode> {
                           ),
                         ],
                       ),
-                      if (snapshot.hasError) _qrError(context) else _qrImage(),
+                      if (snapshot.hasError)
+                        _qrError(context, snapshot.error!)
+                      else
+                        _qrImage(snapshot.data),
                     ],
                   ),
                 ),
@@ -285,21 +306,31 @@ class _QrCodeState extends State<_QrCode> {
     );
   }
 
-  Widget _qrImage() {
+  Widget _qrImage(({String? text, String? image})? qr) {
+    const label = 'Kode QR pembayaran';
     return Center(
-      child: Semantics(
-        button: true,
-        // shortcut: di prototipe, menekan QR dianggap sudah bayar. Ganti
-        // dengan status dari penyedia QRIS.
-        child: GestureDetector(
-          onTap: () => context.app.setStatus(order, OrderStatus.active),
-          child: const SampleQr(size: 165, label: 'Kode QR pembayaran'),
-        ),
+      child: RepaintBoundary(
+        key: _area,
+        child: switch (qr) {
+          (:final text?, image: _) => QrBox(text, size: 200, label: label),
+          (text: _, :final image?) => Image.network(
+            image,
+            width: 200,
+            height: 200,
+            semanticLabel: label,
+          ),
+          _ => const SizedBox.square(
+            dimension: 200,
+            child: LoadState(null, onRetry: _nothing),
+          ),
+        },
       ),
     );
   }
 
-  Widget _qrError(BuildContext context) {
+  static void _nothing() {}
+
+  Widget _qrError(BuildContext context, Object error) {
     final colors = context.colors;
     return Padding(
       padding: const EdgeInsets.only(
@@ -320,8 +351,8 @@ class _QrCodeState extends State<_QrCode> {
             style: AppText.subtitle.copyWith(color: colors.textPrimary),
           ),
           Text(
-            'Cek koneksi internet kamu, terus coba lagi. Slot kamu masih '
-            'disimpan sampai ${order.payBefore!.timeLabel}.',
+            '$error Slot kamu masih disimpan sampai '
+            '${order.payBefore.timeLabel}.',
             textAlign: TextAlign.center,
             style: AppText.caption.copyWith(color: colors.textSecondary),
           ),

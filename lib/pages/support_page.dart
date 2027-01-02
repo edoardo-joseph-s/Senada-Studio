@@ -29,7 +29,6 @@ class _SupportPageState extends State<SupportPage> {
   static const _topics = ['Pembayaran', 'Refund', 'Jadwal', 'Akun', 'Lainnya'];
 
   final _message = TextEditingController();
-  // shortcut: topik dan pesanan belum ikut terkirim, sertakan di API nanti.
   String _topic = _topics.first;
   late Order? _order = widget.order;
 
@@ -41,7 +40,7 @@ class _SupportPageState extends State<SupportPage> {
 
   Future<void> _pickOrder() async {
     FocusScope.of(context).unfocus();
-    final orders = context.app.orders;
+    final orders = context.app.orders ?? const <Order>[];
     // -1 berarti tanpa pesanan, null berarti lembarnya ditutup.
     final index = await showAppSheet<int>(
       context,
@@ -72,12 +71,18 @@ class _SupportPageState extends State<SupportPage> {
     }
   }
 
-  void _send() {
-    context.app.sendSupportMessage(_message.text.trim());
+  Future<void> _send() async {
+    String? id;
+    await context.attempt(() async {
+      id = await context.app.askSupport(
+        _topic,
+        _message.text.trim(),
+        order: _order,
+      );
+    });
+    if (id == null || !mounted) return;
     context.toast('Pertanyaan terkirim');
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(builder: (_) => const SupportChatPage()),
-    );
+    context.replace(SupportChatPage(id!));
   }
 
   @override
@@ -123,7 +128,7 @@ class _SupportPageState extends State<SupportPage> {
           maxLength: _maxMessage,
           onChanged: (_) => setState(() {}),
         ),
-        if (context.app.signedIn)
+        if (context.app.orders?.isNotEmpty ?? false)
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: AppSpace.sm,
@@ -157,7 +162,7 @@ class _SupportPageState extends State<SupportPage> {
                                 )
                               : TitleText(
                                   order.code,
-                                  '${order.studio.branchName ?? order.studio.name}'
+                                  '${order.studio.name}'
                                   ' · ${order.start.weekdayDayMonth}',
                                 ),
                         ),
@@ -174,9 +179,10 @@ class _SupportPageState extends State<SupportPage> {
 }
 
 /// Percakapan dengan tim Senada.
-/// shortcut: pesannya cuma di memori dan belum ada balasan, sambungkan ke API.
 class SupportChatPage extends StatefulWidget {
-  const SupportChatPage({super.key});
+  const SupportChatPage(this.id, {super.key});
+
+  final String id;
 
   @override
   State<SupportChatPage> createState() => _SupportChatPageState();
@@ -192,8 +198,11 @@ class _SupportChatPageState extends State<SupportChatPage> {
     super.dispose();
   }
 
-  void _send() {
-    context.app.sendSupportMessage(_text.text.trim());
+  Future<void> _send() async {
+    final sent = await context.attempt(
+      () => context.app.replySupport(widget.id, _text.text.trim()),
+    );
+    if (!sent || !mounted) return;
     setState(_text.clear);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final end = _end.currentContext;
@@ -205,7 +214,9 @@ class _SupportChatPageState extends State<SupportChatPage> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final caption = AppText.caption.copyWith(color: colors.textSecondary);
-    final messages = context.app.supportMessages;
+    final app = context.app;
+    final chat = app.supportChats?.where((c) => c.id == widget.id).firstOrNull;
+    final messages = chat?.messages ?? const [];
     final ready = _text.text.trim().isNotEmpty;
     return AppPage(
       title: 'Tim Senada',
@@ -245,48 +256,71 @@ class _SupportChatPageState extends State<SupportChatPage> {
           ),
         ],
       ),
+      empty: chat == null
+          ? LoadState(app.errorOf('/bantuan'), onRetry: app.touch)
+          : null,
       children: [
-        Text(
-          context.app.now().longLabel,
-          textAlign: TextAlign.center,
-          style: caption,
-        ),
-        for (final message in messages)
-          Align(
-            alignment: Alignment.centerRight,
-            child: Container(
-              constraints: const BoxConstraints(maxWidth: 272),
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpace.lg,
-                vertical: AppSpace.md,
-              ),
-              decoration: BoxDecoration(
-                color: colors.accent,
-                borderRadius: BorderRadius.circular(AppRadius.card),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: AppSpace.xs,
-                children: [
-                  Text(
-                    message.text,
-                    style: AppText.body.copyWith(color: colors.background),
-                  ),
-                  Text(
-                    message.at.timeLabel,
-                    style: AppText.caption.copyWith(color: colors.background),
-                  ),
-                ],
-              ),
+        for (final (index, message) in messages.indexed) ...[
+          if (index == 0 ||
+              message.at.dateOnly != messages[index - 1].at.dateOnly)
+            Text(
+              message.at.longLabel,
+              textAlign: TextAlign.center,
+              style: caption,
             ),
+          _Bubble(message),
+        ],
+        if (messages.isNotEmpty)
+          Text(
+            chat!.closed
+                ? 'Percakapan ini sudah selesai. Kirim pesan lagi kalau masih '
+                      'butuh bantuan.'
+                : messages.last.mine
+                ? 'Terkirim. Nanti ada notifikasi begitu dibalas.'
+                : '',
+            key: _end,
+            textAlign: TextAlign.center,
+            style: caption,
           ),
-        Text(
-          'Terkirim. Biasanya dibalas dalam 1 jam, nanti ada notifikasinya.',
-          key: _end,
-          textAlign: TextAlign.center,
-          style: caption,
-        ),
       ],
+    );
+  }
+}
+
+/// Pesan penyewa di kanan, balasan tim Senada di kiri.
+class _Bubble extends StatelessWidget {
+  const _Bubble(this.message);
+
+  final SupportMessage message;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final color = message.mine ? colors.background : colors.textPrimary;
+    return Align(
+      alignment: message.mine ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 272),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.lg,
+          vertical: AppSpace.md,
+        ),
+        decoration: BoxDecoration(
+          color: message.mine ? colors.accent : colors.surface,
+          borderRadius: BorderRadius.circular(AppRadius.card),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: AppSpace.xs,
+          children: [
+            Text(message.text, style: AppText.body.copyWith(color: color)),
+            Text(
+              message.at.timeLabel,
+              style: AppText.caption.copyWith(color: color),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

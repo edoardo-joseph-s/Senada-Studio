@@ -1,36 +1,45 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:senada_studio/data/sample_studios.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:senada_studio/models/search_filter.dart';
+import 'package:senada_studio/models/studio.dart';
 import 'package:senada_studio/pages/main_page.dart';
 import 'package:senada_studio/pages/map_page.dart';
 import 'package:senada_studio/pages/search_page.dart';
 import 'package:senada_studio/pages/search_results_page.dart';
 
+import 'fake_server.dart';
 import 'helpers.dart';
 
+class _FakeGps extends GeolocatorPlatform {
+  @override
+  Future<LocationPermission> checkPermission() async =>
+      LocationPermission.denied;
+}
+
 void main() {
+  final studios = [
+    for (final json in FakeServer().studios)
+      if (json['aktif']) Studio.detail(json),
+  ];
   List<String> names(SearchFilter filter, [String query = 'Jakarta Barat']) => [
-    for (final s in filter.apply(SampleStudios.all, query)) s.name,
+    for (final s in filter.apply(studios, query)) s.name,
   ];
 
   test('filter dan urutan', () {
-    expect(names(const SearchFilter()), [
-      'Ruang Nada Studio',
-      'Melodi Hub',
-      'Gema Studio',
-      'Irama Space',
+    expect(names(const SearchFilter()), hasLength(5));
+    expect(
+      names(const SearchFilter(sort: StudioSort.rating)).first,
       'Akustika Space',
-    ]);
+    );
     expect(
       names(const SearchFilter(sort: StudioSort.cheapest)).first,
       'Melodi Hub',
     );
     expect(names(const SearchFilter(price: PriceRange.low)), isEmpty);
     expect(names(const SearchFilter(price: PriceRange.mid)), hasLength(5));
-    // 4–6 orang masuk ke dua rentang.
     expect(
       names(const SearchFilter(capacity: CapacityRange.small)),
-      hasLength(4),
+      hasLength(2),
     );
     expect(
       names(const SearchFilter(capacity: CapacityRange.medium)),
@@ -59,19 +68,17 @@ void main() {
     expect(find.text('5 studio ditemukan'), findsOneWidget);
   });
 
-  testWidgets('gagal dimuat bisa dicoba lagi', (tester) async {
-    var calls = 0;
+  testWidgets('gagal dimuat lalu pulih sendiri', (tester) async {
+    final server = FakeServer()..offline = true;
     await pumpPage(
       tester,
-      SearchResultsPage(
-        query: 'Jakarta Barat',
-        fetch: () async =>
-            calls++ == 0 ? throw Exception('offline') : SampleStudios.all,
-      ),
+      const SearchResultsPage(query: 'Jakarta Barat'),
+      state: server.app,
     );
-    await tester.pump();
-    expect(find.text('Daftar belum bisa dimuat'), findsOneWidget);
-    await tapText(tester, 'Coba Lagi');
+    expect(find.text('Belum bisa dimuat'), findsOneWidget);
+    server.offline = false;
+    await tester.pump(const Duration(seconds: 4));
+    await settle(tester);
     expect(find.text('5 studio ditemukan'), findsOneWidget);
   });
 
@@ -96,6 +103,7 @@ void main() {
   });
 
   testWidgets('izin lokasi ditolak', (tester) async {
+    GeolocatorPlatform.instance = _FakeGps();
     await pumpPage(tester, const MapPage());
     await tester.tap(find.bySemanticsLabel('Lokasi saya'));
     await tester.pumpAndSettle();
@@ -105,9 +113,9 @@ void main() {
 
   testWidgets('pin peta mengganti studio terpilih', (tester) async {
     await pumpPage(tester, const MapPage());
-    expect(find.text('Akustika Space'), findsOneWidget);
+    expect(find.text('Gema Studio'), findsNothing);
     await tester.tap(find.text('Rp120 rb'));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('Gema Studio'), findsOneWidget);
   });
 

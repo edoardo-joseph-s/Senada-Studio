@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/dates.dart';
 import '../models/review.dart';
 import '../theme/app_theme.dart';
 import 'app_icon.dart';
+import 'photo.dart';
 
 class StarRow extends StatelessWidget {
   const StarRow(this.stars, {super.key, this.size = 16});
@@ -52,12 +54,11 @@ class AvatarCircle extends StatelessWidget {
 }
 
 class ReviewCard extends StatelessWidget {
-  const ReviewCard(this.review, {super.key, required this.room});
+  const ReviewCard(this.review, {super.key, required this.now});
 
   final Review review;
 
-  /// Jenis ruangan, mis. `Deluxe Room`.
-  final String room;
+  final DateTime now;
 
   @override
   Widget build(BuildContext context) {
@@ -79,18 +80,19 @@ class ReviewCard extends StatelessWidget {
                     review.author,
                     style: AppText.subtitle.copyWith(color: colors.textPrimary),
                   ),
-                  Text(review.when, style: caption),
+                  Text(agoLabel(review.at, now), style: caption),
                 ],
               ),
             ),
             StarRow(review.stars),
           ],
         ),
-        Text('$room · ${review.room}', style: caption),
-        Text(
-          review.text,
-          style: AppText.body.copyWith(color: colors.textPrimary),
-        ),
+        Text(review.room, style: caption),
+        if (review.text.isNotEmpty)
+          Text(
+            review.text,
+            style: AppText.body.copyWith(color: colors.textPrimary),
+          ),
         if (review.photos.isNotEmpty)
           Wrap(
             spacing: AppSpace.sm,
@@ -131,20 +133,14 @@ class ReviewCard extends StatelessWidget {
 class PhotoThumb extends StatelessWidget {
   const PhotoThumb(this.photo, {super.key, this.size = 64});
 
-  final String photo;
+  final String? photo;
   final double size;
 
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(AppRadius.tag),
-      child: Image.asset(
-        photo,
-        width: size,
-        height: size,
-        fit: BoxFit.cover,
-        excludeFromSemantics: true,
-      ),
+      child: Photo(photo, width: size, height: size),
     );
   }
 }

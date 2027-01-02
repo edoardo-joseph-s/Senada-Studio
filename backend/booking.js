@@ -91,7 +91,7 @@ export async function buatBooking(uid, { studioId, roomId, tanggal, jam, catatan
     const b = {
       kode: `SND-${ddmm}-${String(nomor).padStart(3, '0')}`,
       uid, nama: user.nama, email: user.email, noHp: user.noHp ?? '',
-      studioId, studioNama: studio.nama, area: studio.area, kota: studio.kota, alamat: studio.alamat,
+      studioId, studioNama: studio.nama, studioFoto: studio.foto[0] ?? null, area: studio.area, kota: studio.kota, alamat: studio.alamat,
       roomId, roomNama: room.nama, tipe: room.tipe,
       tanggal, bulan: tanggal.slice(0, 7), jam, mulai, selesai: mulai + aturan.durasiJam * JAM,
       catatan, aturan, rincian: hitungBiaya(room.harga, aturan),

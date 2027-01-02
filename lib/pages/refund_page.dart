@@ -4,6 +4,7 @@ import '../models/order.dart';
 import '../models/studio.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/agree_row.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_card.dart';
 import '../widgets/app_page.dart';
@@ -33,9 +34,10 @@ class RefundAmount extends StatelessWidget {
 /// Isian rekening. Kalau pesanannya belum punya refund, halaman ini sekaligus
 /// membatalkan pesanan.
 class RefundPage extends StatefulWidget {
-  const RefundPage(this.order, {super.key});
+  const RefundPage(this.order, {super.key, this.cancelReason = ''});
 
   final Order order;
+  final String cancelReason;
 
   @override
   State<RefundPage> createState() => _RefundPageState();
@@ -103,9 +105,16 @@ class _RefundPageState extends State<RefundPage> {
       owner: _owner.text.trim(),
     );
     if (_refund != null) {
-      app.sendRefundAccount(order, account);
+      Order? updated;
+      await context.attempt(() async {
+        updated = await app.sendRefundAccount(order, account);
+      });
+      if (updated == null || !mounted) return;
       Navigator.pop(context);
-      context.toast('Rekening terkirim');
+      final problem = updated!.refund?.problem;
+      problem == null
+          ? context.toast('Rekening terkirim')
+          : context.toast(problem, icon: 'info');
       return;
     }
     final confirmed = await showAppDialog(
@@ -123,8 +132,17 @@ class _RefundPageState extends State<RefundPage> {
       confirm: 'Ya, Batalkan',
     );
     if (!confirmed || !mounted) return;
-    app.cancelOrder(order, account);
-    context.openResult(_CancelledPage(order));
+    Order? cancelled;
+    await context.attempt(() async {
+      cancelled = await app.cancelOrder(
+        order,
+        reason: widget.cancelReason,
+        account: account,
+      );
+    });
+    if (cancelled != null && mounted) {
+      context.openResult(_CancelledPage(cancelled!));
+    }
   }
 
   @override
@@ -161,12 +179,10 @@ class _RefundPageState extends State<RefundPage> {
               ],
               Text(switch (refund?.reason) {
                 _ when _fixing =>
-                  'Refund ditahan karena data rekeningnya belum cocok. Dana '
-                      'dikirim setelah kamu perbaiki.',
+                  '${refund!.problem} Dana dikirim setelah kamu perbaiki.',
                 RefundReason.studio =>
-                  '${order.studio.name} membatalkan sesi ini karena alatnya '
-                      'rusak. Semua uangmu kembali, termasuk biaya layanan '
-                      'dan aplikasi.',
+                  'Sesi ini dibatalkan. Alasannya: ${refund!.reasonText}. Semua '
+                      'uangmu kembali, termasuk biaya layanan dan aplikasi.',
                 RefundReason.latePayment =>
                   'Uangmu masuk setelah slotnya dipesan orang lain. Semuanya '
                       'kembali, termasuk biaya layanan dan aplikasi.',
@@ -204,40 +220,10 @@ class _RefundPageState extends State<RefundPage> {
             ),
           ],
         ),
-        MergeSemantics(
-          child: InkWell(
-            onTap: () => setState(() => _agreed = !_agreed),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpace.md),
-              child: Row(
-                spacing: AppSpace.md,
-                children: [
-                  SizedBox.square(
-                    dimension: 20,
-                    child: Checkbox(
-                      value: _agreed,
-                      onChanged: (value) => setState(() => _agreed = value!),
-                      activeColor: colors.accent,
-                      checkColor: colors.background,
-                      side: BorderSide(color: colors.borderStrong),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppSpace.xs),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      'Data rekening sudah benar. Kalau salah, refund bisa gagal '
-                      'terkirim.',
-                      style: AppText.caption.copyWith(
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+        AgreeRow(
+          'Data rekening sudah benar. Kalau salah, refund bisa gagal terkirim.',
+          value: _agreed,
+          onChanged: (value) => setState(() => _agreed = value),
         ),
       ],
     );
@@ -270,8 +256,12 @@ class _CancelledPage extends StatelessWidget {
             ('Rekening', order.refund!.account!.masked),
           ],
         ),
-        const InfoBox(
-          text: 'Dana masuk ke rekening kamu dalam 3–7 hari kerja.',
+        InfoBox(
+          text: switch (order.refund!.problem) {
+            null => 'Dana masuk ke rekening kamu dalam 3–7 hari kerja.',
+            final problem =>
+              '$problem Perbaiki rekeningnya lewat Detail Pesanan.',
+          },
         ),
       ],
     );

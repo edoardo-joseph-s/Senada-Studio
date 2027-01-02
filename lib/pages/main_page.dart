@@ -18,32 +18,34 @@ class MainPage extends StatefulWidget {
 }
 
 class _MainPageState extends State<MainPage> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _showNewTerms());
-  }
-
-  /// shortcut: muncul tiap aplikasi dibuka, simpan persetujuannya di server.
-  Future<void> _showNewTerms() async {
-    if (!mounted || context.app.termsShown) return;
-    context.app.termsShown = true;
+  Future<void> _showNewTerms(String version) async {
     final agreed = await showAppDialog(
       context,
       dismissible: false,
       title: 'Syarat & Ketentuan diperbarui',
       message:
-          'Yang berubah: biaya layanan dan aturan booking hari yang sama. '
-          'Berlaku buat booking baru mulai 4 Januari 2027.',
+          'Versi terbarunya berlaku buat booking kamu berikutnya. Baca dulu '
+          'kalau perlu, ya.',
       cancel: 'Baca Dulu',
       confirm: 'Setuju',
     );
-    if (!agreed && mounted) context.openTerms();
+    if (!mounted) return;
+    if (agreed) {
+      await context.attempt(() => context.app.acceptTerms(version));
+    } else {
+      context.openTerms();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final app = context.app;
+    if (app.newTermsVersion case final version? when !app.termsShown) {
+      app.termsShown = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _showNewTerms(version);
+      });
+    }
     return Scaffold(
       bottomNavigationBar: AppTabBar(
         active: app.tab,

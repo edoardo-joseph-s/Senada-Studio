@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../models/dates.dart';
 import '../models/order.dart';
@@ -28,7 +28,7 @@ class StatusPill extends StatelessWidget {
       outlined: status == OrderStatus.unpaid,
       fill: status == OrderStatus.active ? colors.accentSubtle : null,
       color: switch (status) {
-        OrderStatus.active => colors.accentText,
+        OrderStatus.active || OrderStatus.playing => colors.accentText,
         OrderStatus.cancelled => colors.error,
         OrderStatus.done => colors.textSecondary,
         _ => colors.textDisabled,
@@ -180,12 +180,12 @@ class PriceCard extends StatelessWidget {
             style: AppText.subtitle.copyWith(color: colors.textPrimary),
           ),
           LabelValue(
-            'Sewa Studio ($sessionHours jam × ${rupiah(pricing.pricePerHour)})',
+            'Sewa Studio (${pricing.hours} jam × ${rupiah(pricing.pricePerHour)})',
             rupiah(pricing.rent),
           ),
-          LabelValue('Biaya Layanan', rupiah(Pricing.serviceFee)),
-          LabelValue('Biaya Aplikasi', rupiah(Pricing.appFee)),
-          LabelValue('PPN (11%)', rupiah(pricing.tax)),
+          LabelValue('Biaya Layanan', rupiah(pricing.serviceFee)),
+          LabelValue('Biaya Aplikasi', rupiah(pricing.appFee)),
+          LabelValue('PPN (${pricing.taxPercent}%)', rupiah(pricing.tax)),
           const Padding(
             padding: EdgeInsets.symmetric(vertical: AppSpace.sm),
             child: Divider(),
@@ -259,7 +259,7 @@ class OrderSummary extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              order.studio.title,
+              order.studio.name,
               style: AppText.subtitle.copyWith(color: colors.textPrimary),
             ),
             Text(order.studio.location, style: caption),
@@ -271,7 +271,7 @@ class OrderSummary extends StatelessWidget {
             for (final (label, value) in [
               if (showSchedule) ...[
                 ('Tanggal', order.start.longLabel),
-                ('Waktu', '${order.timeRange} ($sessionHours jam)'),
+                ('Waktu', '${order.timeRange} (${order.pricing.hours} jam)'),
               ],
               ('Ruangan', order.roomLabel),
               ...rows,
@@ -284,11 +284,11 @@ class OrderSummary extends StatelessWidget {
   }
 }
 
-/// QR contoh dari design di kotak putih, supaya terbaca di mode gelap.
-/// Ganti dengan QR asli dari server.
-class SampleQr extends StatelessWidget {
-  const SampleQr({super.key, required this.size, required this.label});
+/// QR di kotak putih, supaya terbaca di mode gelap.
+class QrBox extends StatelessWidget {
+  const QrBox(this.data, {super.key, required this.size, required this.label});
 
+  final String data;
   final double size;
   final String label;
 
@@ -300,11 +300,12 @@ class SampleQr extends StatelessWidget {
         color: AppColors.alwaysLight,
         borderRadius: BorderRadius.circular(AppRadius.tag),
       ),
-      child: SvgPicture.asset(
-        'assets/images/qr_sample.svg',
-        width: size,
-        height: size,
-        semanticsLabel: label,
+      child: Semantics(
+        container: true,
+        image: true,
+        label: label,
+        excludeSemantics: true,
+        child: QrImageView(data: data, size: size, padding: EdgeInsets.zero),
       ),
     );
   }

@@ -21,7 +21,6 @@ class CancelPage extends StatefulWidget {
 }
 
 class _CancelPageState extends State<CancelPage> {
-  // shortcut: alasannya belum disimpan, kirim bareng pembatalan ke API nanti.
   static const _reasons = [
     'Jadwal berubah',
     'Salah pilih tanggal atau jam',
@@ -38,7 +37,7 @@ class _CancelPageState extends State<CancelPage> {
       title: 'Batalkan Pesanan',
       bottom: AppButton(
         'Lanjut',
-        onPressed: () => context.push(RefundPage(order)),
+        onPressed: () => context.push(RefundPage(order, cancelReason: _reason)),
       ),
       children: [
         StudioSummary(order.studio, detail: order.scheduleLabel),
@@ -69,7 +68,7 @@ class _CancelPageState extends State<CancelPage> {
               LabelValue('Total dibayar', rupiah(order.pricing.total)),
               LabelValue(
                 'Biaya layanan & aplikasi',
-                '−${rupiah(Pricing.serviceFee + Pricing.appFee)}',
+                '−${rupiah(order.pricing.fees)}',
               ),
               const Divider(),
               RefundAmount(order.cancelRefund),

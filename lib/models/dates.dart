@@ -66,3 +66,30 @@ String _two(int value) => '$value'.padLeft(2, '0');
 /// `04:59`
 String countdownLabel(Duration left) =>
     '${_two(left.inMinutes)}:${_two(left.inSeconds % 60)}';
+
+/// Waktu dari server dalam jam WIB, di zona waktu mana pun ponselnya berada.
+DateTime wib(int milliseconds) {
+  final at = DateTime.fromMillisecondsSinceEpoch(
+    milliseconds + const Duration(hours: 7).inMilliseconds,
+    isUtc: true,
+  );
+  return DateTime(at.year, at.month, at.day, at.hour, at.minute, at.second);
+}
+
+DateTime wibNow() => wib(DateTime.now().millisecondsSinceEpoch);
+
+/// `2026-12-27`, bentuk tanggal di server.
+String dateKey(DateTime date) =>
+    '${date.year}-${_two(date.month)}-${_two(date.day)}';
+
+/// `2 hari lalu`
+String agoLabel(DateTime at, DateTime now) {
+  final days = now.dateOnly.difference(at.dateOnly).inDays;
+  return switch (days) {
+    <= 0 => 'Hari ini',
+    1 => 'Kemarin',
+    < 7 => '$days hari lalu',
+    < 30 => '${days ~/ 7} minggu lalu',
+    _ => at.dateLabel,
+  };
+}

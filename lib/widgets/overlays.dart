@@ -1,13 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/api.dart';
 import '../theme/app_theme.dart';
 import 'app_button.dart';
 import 'app_icon.dart';
 import 'app_page.dart';
 
+bool _busy = false;
+
 extension OverlayContext on BuildContext {
   Future<T?> push<T>(Widget page) =>
       Navigator.of(this).push<T>(MaterialPageRoute(builder: (_) => page));
+
+  void replace(Widget page) =>
+      Navigator.of(this)
+          .pushReplacement(MaterialPageRoute<void>(builder: (_) => page));
 
   void toast(
     String text, {
@@ -42,6 +49,22 @@ extension OverlayContext on BuildContext {
           persist: false,
         ),
       );
+  }
+
+  /// Menjalankan permintaan ke server. Kesalahannya tampil sebagai pesan, dan
+  /// ketukan berikutnya diabaikan selama yang pertama belum selesai.
+  Future<bool> attempt(Future<void> Function() action) async {
+    if (_busy) return false;
+    _busy = true;
+    try {
+      await action();
+      return true;
+    } on ApiError catch (error) {
+      if (mounted) toast(error.message, icon: 'info');
+      return false;
+    } finally {
+      _busy = false;
+    }
   }
 
   /// Pengganti navigasi sampai halaman tujuannya dibuat.
@@ -257,11 +280,36 @@ class EmptyState extends StatelessWidget {
   }
 }
 
+/// Pengganti isi yang belum ada: lingkaran berputar selama dimuat, atau pesan
+/// dengan tombol Coba Lagi kalau gagal.
+class LoadState extends StatelessWidget {
+  const LoadState(this.error, {super.key, required this.onRetry});
+
+  final ApiError? error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => error == null
+      ? Center(
+          child: CircularProgressIndicator(
+            color: context.colors.accent,
+            semanticsLabel: 'Memuat',
+          ),
+        )
+      : EmptyState(
+          icon: 'warning',
+          title: 'Belum bisa dimuat',
+          message: error!.message,
+          action: 'Coba Lagi',
+          onAction: onRetry,
+        );
+}
+
 /// [EmptyState] di tengah sisa layar, sedikit naik supaya terlihat pas.
 class SliverEmpty extends StatelessWidget {
   const SliverEmpty(this.state, {super.key});
 
-  final EmptyState state;
+  final Widget state;
 
   @override
   Widget build(BuildContext context) {

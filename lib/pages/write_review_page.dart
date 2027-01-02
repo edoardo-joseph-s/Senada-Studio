@@ -1,8 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../data/sample_details.dart';
 import '../models/order.dart';
-import '../models/review.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_button.dart';
@@ -10,6 +8,7 @@ import '../widgets/app_card.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/app_page.dart';
 import '../widgets/app_text_field.dart';
+import '../widgets/device.dart';
 import '../widgets/overlays.dart';
 import '../widgets/result_page.dart';
 import '../widgets/review_card.dart';
@@ -37,25 +36,25 @@ class _WriteReviewPageState extends State<WriteReviewPage> {
     super.dispose();
   }
 
-  /// shortcut: memakai foto contoh, tambah image_picker untuk foto asli.
-  void _addPhoto() => setState(
-    () => _photos.add(
-      SampleDetails.photos(widget.order.studio.photo)[_photos.length],
-    ),
-  );
+  Future<void> _addPhoto() async {
+    final bytes = await pickPhoto(context);
+    if (bytes == null || !mounted) return;
+    await context.attempt(() async {
+      final url = await context.app.uploadPhoto(bytes);
+      if (mounted) setState(() => _photos.add(url));
+    });
+  }
 
   Future<void> _submit() async {
-    context.app.addReview(
-      widget.order,
-      Review(
-        author: context.app.name,
-        when: 'Baru saja',
+    final sent = await context.attempt(
+      () => context.app.addReview(
+        widget.order,
         stars: _stars,
-        room: widget.order.room,
         text: _text.text.trim(),
-        photos: [..._photos],
+        photos: _photos,
       ),
     );
+    if (!sent || !mounted) return;
     await showAppDialog(
       context,
       leading: const ResultIcon('check'),

@@ -45,7 +45,7 @@ class AppPage extends StatelessWidget {
   final List<Widget> children;
 
   /// Tampil di tengah sisa layar, di bawah [children].
-  final EmptyState? empty;
+  final Widget? empty;
 
   @override
   Widget build(BuildContext context) {

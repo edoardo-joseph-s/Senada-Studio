@@ -12,8 +12,10 @@ enum StudioSort {
   List<Studio> apply(Iterable<Studio> studios) => [...studios]
     ..sort(
       (a, b) => switch (this) {
-        nearest => a.distanceKm.compareTo(b.distanceKm),
-        rating => b.rating.compareTo(a.rating),
+        nearest => (a.distanceKm ?? double.infinity).compareTo(
+          b.distanceKm ?? double.infinity,
+        ),
+        rating => (b.rating ?? 0).compareTo(a.rating ?? 0),
         cheapest => a.pricePerHour.compareTo(b.pricePerHour),
       },
     );
@@ -44,14 +46,6 @@ enum CapacityRange {
 }
 
 const allCategories = 'Semua';
-const studioCategories = [
-  allCategories,
-  'Rehearsal',
-  'Recording',
-  'Podcast',
-  'Mixing',
-];
-const studioFacilities = ['AC', 'Wi-Fi', 'Parkir', 'Operator'];
 
 class SearchFilter {
   const SearchFilter({
@@ -90,15 +84,12 @@ class SearchFilter {
     return sort.apply(
       studios.where(
         (s) =>
-            '${s.title} ${s.name} ${s.area} ${s.city}'.toLowerCase().contains(
-              text,
-            ) &&
+            '${s.name} ${s.area} ${s.city}'.toLowerCase().contains(text) &&
             (category == allCategories || s.categories.contains(category)) &&
             (price == null ||
                 s.pricePerHour >= price.min && s.pricePerHour <= price.max) &&
             (capacity == null ||
-                s.capacity >= capacity.min &&
-                    (s.minCapacity ?? s.capacity) <= capacity.max) &&
+                s.capacity >= capacity.min && s.minCapacity <= capacity.max) &&
             s.facilities.containsAll(facilities),
       ),
     );
