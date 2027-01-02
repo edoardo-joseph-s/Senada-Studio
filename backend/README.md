@@ -1,15 +1,41 @@
 # Backend Senada Studio
 
-Express + Firestore + Firebase Auth. Aturannya mengikuti desain di FigCraft: booking 2 jam, bayar QRIS 5 menit, ubah atau batal maksimal H-1, telat maksimal 15 menit.
+Express di Cloudflare Workers, dengan Firestore dan Firebase Auth. Aturannya mengikuti desain di FigCraft: booking 2 jam, bayar QRIS 5 menit, ubah atau batal maksimal H-1, telat maksimal 15 menit.
 
 ## Menjalankan
 
 1. `npm install`
-2. Simpan kunci Firebase di folder ini (jangan pernah di-commit), lalu `cp .env.example .env` dan isi `SERVICE_ACCOUNT_PATH`.
+2. Simpan kunci Firebase di folder ini sebagai `serviceAccountKey.json` (jangan pernah di-commit), lalu salin `.env.example` jadi `.env` dan hapus baris `SERVICE_ACCOUNT=` yang kosong. Isi dengan PowerShell:
+
+   ```powershell
+   "SERVICE_ACCOUNT='$(Get-Content serviceAccountKey.json -Raw | ConvertFrom-Json | ConvertTo-Json -Compress)'" | Add-Content .env
+   ```
 3. Di Firebase Console, buka Authentication lalu nyalakan Email/Password.
 4. `npm run seed` mengisi aturan, pilihan, FAQ, dan kebijakan awal. Yang sudah ada nggak ditimpa.
 5. `npm run admin -- email@kamu.com "Nama Lengkap"` membuat super admin dan mencetak tautan buat kata sandinya.
-6. `npm run dev`
+6. `npm run dev` menyalakan server di port 3000. Cron nggak jalan sendiri di laptop, jadi booking kedaluwarsa baru diproses di Cloudflare.
+
+## Memasang di Cloudflare
+
+Paket gratis cukup, tanpa kartu kredit.
+
+1. `npx wrangler login`
+2. `npm run deploy`. Alamatnya dicetak di akhir, bentuknya `https://senada-backend.<akun>.workers.dev`.
+3. Pasang kuncinya dengan PowerShell:
+
+   ```powershell
+   Get-Content serviceAccountKey.json -Raw | npx wrangler secret put SERVICE_ACCOUNT
+   ```
+4. Kalau pembayaran sudah dipakai, pasang juga `SUMOPOD_API_KEY`, `SUMOPOD_WEBHOOK_SECRET`, dan `SUMOPOD_URL` lewat `npx wrangler secret put <nama>`.
+5. Buka `/health`. Hasilnya harus `"firestore":"ok"`.
+
+Perubahan kode dipasang dengan mengulang `npm run deploy`. Kuncinya nggak perlu diisi lagi. Log-nya ada di dashboard Cloudflare atau `npx wrangler tail`.
+
+Panel admin dipasang terpisah lewat `npm run deploy:panel`, alamatnya https://senada-panel.edoardosila07.workers.dev. Ulangi setiap kode panelnya berubah. Kalau alamat backend berubah, ganti juga di `package.json`.
+
+Batas paket gratis: 100 ribu permintaan per hari, 10 ms CPU dan 50 permintaan keluar per permintaan. Karena itu `sapu` memproses 12 booking per menit, dan menyetujui pencairan sebaiknya maksimal 10 studio sekali jalan.
+
+`firebase-admin` nggak bisa jalan di Workers, jadi `firestore.js` dan `firebase.js` memanggil REST API Google langsung dengan bentuk pemanggilan yang sama.
 
 Email ke penyewa dan mitra ditulis ke koleksi `mail`. Supaya benar-benar terkirim, pasang ekstensi **Trigger Email** (butuh paket Blaze).
 
@@ -19,7 +45,7 @@ Email ke penyewa dan mitra ditulis ke koleksi `mail`. Supaya benar-benar terkiri
 
 ## Realtime
 
-`GET /langsung` adalah aliran Server-Sent Events. Setiap ada perubahan di Firestore, isinya `data: <koleksi>` (mis. `bookings`), lalu aplikasi mengambil ulang bagian itu lewat endpoint biasa. Yang dikabari cuma yang berhak melihatnya.
+`GET /langsung` adalah aliran Server-Sent Events. Setiap backend menulis ke Firestore, isinya `data: <koleksi>` (mis. `bookings`), lalu aplikasi mengambil ulang bagian itu lewat endpoint biasa. Yang dikabari cuma yang berhak melihatnya. Perubahan yang dibuat langsung di Firebase Console nggak ikut dikabarkan.
 
 ## Login
 
@@ -72,9 +98,9 @@ Status refund: `menunggu_rekening`, `ditahan` (nama nggak cocok), `menunggu`, `g
 
 ## Pembayaran (SumoPod)
 
-1. Di [dashboard SumoPod](https://sumopod.com/dashboard/managed-payment), salin API Key ke `SUMOPOD_API_KEY`. Mulai dari mode Sandbox.
+1. Di [dashboard SumoPod](https://sumopod.com/dashboard/managed-payment), salin API Key ke `SUMOPOD_API_KEY` (di `.env` untuk laptop, `wrangler secret put` untuk Cloudflare). Mulai dari mode Sandbox.
 2. Buka Settings → Webhook, isi `https://<alamat-server>/api/webhook/sumopod`, lalu **Save & Test**. Alamatnya harus bisa dijangkau dari internet, jadi `localhost` nggak bisa.
-3. Salin Signing Secret (`whsec_...`) ke `SUMOPOD_WEBHOOK_SECRET`, lalu nyalakan ulang server.
+3. Salin Signing Secret (`whsec_...`) ke `SUMOPOD_WEBHOOK_SECRET`.
 4. Biarkan **Charge fee to customer** mati. Kalau jumlahnya beda dari total booking, pembayarannya masuk ke "perlu dicocokkan".
 5. Setelah lolos verifikasi Live, ganti kedua kunci dan `SUMOPOD_URL=https://api-pay.sumopod.com`.
 

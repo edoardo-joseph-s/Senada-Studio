@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldValue } from './firestore.js';
 import { getDb } from './firebase.js';
 import { kabari, kabariPenyewa } from './kabar.js';
 import {
@@ -345,9 +345,11 @@ export const lepasDariAkun = (kode) =>
     return { ...anonim, status: 'dibatalkan', cekLagi: hapus, riwayat: catat(b, 'Akun penyewa dihapus') };
   });
 
+const SEKALI = 12; // paket gratis Workers membatasi 50 permintaan keluar sekali jalan, sisanya menit berikutnya
+
 // Menjalankan yang waktunya sudah tiba: slot kedaluwarsa, pengingat, sesi selesai, ajakan mengulas.
 export async function sapu(now = Date.now()) {
-  const jatuhTempo = await getDb().collection('bookings').where('cekLagi', '<=', now).limit(200).get();
+  const jatuhTempo = await getDb().collection('bookings').where('cekLagi', '<=', now).limit(SEKALI).get();
   for (const { id } of jatuhTempo.docs) {
     try {
       await ubahBooking(id, ({ t, b, user, slot }) => {

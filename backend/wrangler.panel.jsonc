@@ -1,0 +1,7 @@
+{
+  // Panel admin: cuma berkas statis hasil `npm run deploy:panel`.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "senada-panel",
+  "compatibility_date": "2026-12-15",
+  "assets": { "directory": "../build/panel" }
+}

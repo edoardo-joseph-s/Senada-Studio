@@ -1,19 +1,16 @@
-import { FieldValue } from 'firebase-admin/firestore';
-import { getMessaging } from 'firebase-admin/messaging';
-import { getDb } from './firebase.js';
+import { getMessaging } from './firebase.js';
+import { FieldValue, getDb } from './firestore.js';
 
 const MATI = ['messaging/registration-token-not-registered', 'messaging/installation-id-not-registered'];
 
+const SEKALI = 8; // paket gratis Workers membatasi 50 permintaan keluar sekali jalan
+
 // Antrean `push` ditulis `kabari` di transaksi yang sama, jadi yang batal nggak ikut terkirim.
-export function pantauPush() {
-  getDb().collection('push').onSnapshot((snap) => {
-    for (const { type, doc } of snap.docChanges()) {
-      if (type === 'added') kirimPush(doc).catch((err) => console.error('Push:', err.message));
-    }
-  }, (err) => {
-    console.error('Pantau push:', err.message);
-    setTimeout(pantauPush, 5000);
-  });
+// Hasilnya true kalau mungkin masih ada sisa.
+export async function kirimAntrean() {
+  const { docs } = await getDb().collection('push').limit(SEKALI).get();
+  await Promise.all(docs.map((d) => kirimPush(d).catch((err) => console.error('Push:', err.message))));
+  return docs.length === SEKALI;
 }
 
 export async function kirimPush(doc, pengirim = getMessaging()) {
