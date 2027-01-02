@@ -1,6 +1,6 @@
 {
-    "name": "senada_studio",
-    "short_name": "senada_studio",
+    "name": "Senada Studio",
+    "short_name": "Senada Studio",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
