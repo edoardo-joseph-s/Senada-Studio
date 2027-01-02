@@ -207,6 +207,8 @@ class _DeleteAccountState extends State<_DeleteAccount> {
 
   @override
   Widget build(BuildContext context) {
+    final hasPassword = context.app.login.hasPassword;
+    final colors = context.colors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpace.lg,
@@ -214,20 +216,28 @@ class _DeleteAccountState extends State<_DeleteAccount> {
         Text(
           'Profil, ulasan, dan favorit kamu dihapus permanen. Uang pesanan yang '
           'masih aktif hangus.',
-          style: AppText.body.copyWith(color: context.colors.textSecondary),
+          style: AppText.body.copyWith(color: colors.textSecondary),
         ),
-        AppTextField(
-          label: 'Kata Sandi',
-          hint: 'Ketik kata sandi buat lanjut',
-          icon: 'lock',
-          obscure: true,
-          controller: _password,
-          error: _error,
-          onChanged: (_) => setState(() => _error = null),
-        ),
+        if (hasPassword)
+          AppTextField(
+            label: 'Kata Sandi',
+            hint: 'Ketik kata sandi buat lanjut',
+            icon: 'lock',
+            obscure: true,
+            controller: _password,
+            error: _error,
+            onChanged: (_) => setState(() => _error = null),
+          )
+        else
+          Text(
+            _error ?? 'Kamu bakal diminta masuk dengan Google lagi.',
+            style: AppText.caption.copyWith(
+              color: _error == null ? colors.textSecondary : colors.error,
+            ),
+          ),
         AppButton(
           'Hapus Akun Permanen',
-          onPressed: _password.text.isEmpty ? null : _delete,
+          onPressed: hasPassword && _password.text.isEmpty ? null : _delete,
         ),
       ],
     );

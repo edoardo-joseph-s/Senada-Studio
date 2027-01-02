@@ -13,12 +13,21 @@ abstract class Login {
   /// Membaca ulang apakah emailnya sudah diverifikasi.
   Future<void> reload();
   Future<void> signIn(String email, String password);
+  Future<void> signInWithGoogle();
+
+  /// Cara masuk yang terpasang di akun ini.
+  bool get hasPassword;
+  bool get hasGoogle;
+  Future<void> setGoogle(bool on);
   Future<void> register(String name, String email, String password);
   Future<void> sendVerification();
   Future<void> sendPasswordReset(String email);
 
   /// Memasukkan kata sandi lagi sebelum tindakan penting.
   Future<void> confirmPassword(String password);
+
+  /// Pengganti [confirmPassword] buat akun tanpa kata sandi.
+  Future<void> confirmGoogle();
   Future<void> signOut();
 }
 
@@ -49,6 +58,26 @@ class FirebaseLogin implements Login {
   @override
   Future<void> signIn(String email, String password) => _run(
     () => _auth.signInWithEmailAndPassword(email: email, password: password),
+  );
+
+  @override
+  Future<void> signInWithGoogle() =>
+      _run(() => _auth.signInWithProvider(GoogleAuthProvider()));
+
+  bool _has(String provider) =>
+      _user?.providerData.any((p) => p.providerId == provider) ?? false;
+
+  @override
+  bool get hasPassword => _has(EmailAuthProvider.PROVIDER_ID);
+
+  @override
+  bool get hasGoogle => _has(GoogleAuthProvider.PROVIDER_ID);
+
+  @override
+  Future<void> setGoogle(bool on) => _run(
+    () => on
+        ? _user!.linkWithProvider(GoogleAuthProvider())
+        : _user!.unlink(GoogleAuthProvider.PROVIDER_ID),
   );
 
   @override
@@ -85,6 +114,12 @@ class FirebaseLogin implements Login {
   });
 
   @override
+  Future<void> confirmGoogle() => _run(() async {
+    await _user!.reauthenticateWithProvider(GoogleAuthProvider());
+    await _user!.getIdToken(true);
+  });
+
+  @override
   Future<void> signOut() => _auth.signOut();
 
   static Future<void> _run(Future<void> Function() action) async {
@@ -102,7 +137,13 @@ class FirebaseLogin implements Login {
         'too-many-requests' => 'Terlalu sering dicoba. Tunggu sebentar, ya.',
         'network-request-failed' => ApiError.offline.message,
         'operation-not-allowed' || 'configuration-not-found' =>
-          'Login email belum dinyalakan di Firebase.',
+          'Cara masuk ini belum dinyalakan di Firebase.',
+        'web-context-canceled' ||
+        'web-context-cancelled' ||
+        'canceled' => 'Masuk dengan Google dibatalkan.',
+        'user-mismatch' => 'Pakai akun Google yang sama dengan akun ini.',
+        'credential-already-in-use' =>
+          'Akun Google ini sudah dipakai akun Senada yang lain.',
         _ => 'Belum berhasil (${error.code}). Coba lagi, ya.',
       });
     }

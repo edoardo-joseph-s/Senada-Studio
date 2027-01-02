@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../data/api.dart';
 import '../../models/dates.dart';
@@ -140,7 +141,13 @@ class _CheckInPageState extends State<CheckInPage> {
         TwoColumns(
           sideWidth: 420,
           main: [
-            _Camera(check),
+            _Camera(
+              check,
+              onCode: (code) {
+                _typed = code;
+                _check();
+              },
+            ),
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               spacing: AppSpace.md,
@@ -169,7 +176,7 @@ class _CheckInPageState extends State<CheckInPage> {
                 title: 'Belum ada yang dipindai',
                 children: [
                   PanelText(
-                    'Hasilnya muncul di sini. Pemindai USB bisa dipakai.',
+                    'Pindai QR-nya atau ketik kodenya. Pemindai USB juga bisa.',
                     muted: true,
                   ),
                 ],
@@ -269,16 +276,39 @@ class _CheckInPageState extends State<CheckInPage> {
   }
 }
 
-/// shortcut: kamera belum membaca QR karena butuh paket tambahan. Pasang
-/// pemindai QR web kalau studio tidak memakai pemindai USB.
-class _Camera extends StatelessWidget {
-  const _Camera(this.check);
+/// Kameranya baru menyala setelah ditekan, karena ada studio yang memakai
+/// pemindai USB.
+class _Camera extends StatefulWidget {
+  const _Camera(this.check, {required this.onCode});
 
   final TicketCheck? check;
+  final ValueChanged<String> onCode;
+
+  @override
+  State<_Camera> createState() => _CameraState();
+}
+
+class _CameraState extends State<_Camera> {
+  bool _on = false;
+
+  void _detect(BarcodeCapture capture) {
+    final code = capture.barcodes
+        .where((b) => b.format == BarcodeFormat.qrCode)
+        .firstOrNull
+        ?.rawValue;
+    if (code != null) widget.onCode(code);
+  }
 
   @override
   Widget build(BuildContext context) {
     const light = AppColors.alwaysLight;
+    final check = widget.check;
+    final scanning = _on && check == null;
+    Widget text(String text) => Text(
+      text,
+      textAlign: TextAlign.center,
+      style: AppText.table.copyWith(color: light),
+    );
     return Container(
       height: 460,
       decoration: BoxDecoration(
@@ -292,31 +322,56 @@ class _Camera extends StatelessWidget {
           Container(
             width: 300,
             height: 300,
+            clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               border: Border.all(color: light, width: 3),
               borderRadius: BorderRadius.circular(AppRadius.sheet),
             ),
-            child: Center(
-              child: AppIcon(
-                check == null
-                    ? 'qr'
-                    : check!.problem == null
-                    ? 'check'
-                    : 'close',
-                color: light,
-                size: 64,
+            child: scanning
+                ? MobileScanner(
+                    onDetect: _detect,
+                    errorBuilder: (_, error) => Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpace.lg),
+                        child: text(
+                          error.errorCode ==
+                                  MobileScannerErrorCode.permissionDenied
+                              ? 'Izinkan akses kamera di browser, atau ketik '
+                                    'kodenya.'
+                              : 'Kameranya nggak bisa dipakai. Ketik kodenya '
+                                    'aja.',
+                        ),
+                      ),
+                    ),
+                  )
+                : Center(
+                    child: AppIcon(
+                      check == null
+                          ? 'qr'
+                          : check.problem == null
+                          ? 'check'
+                          : 'close',
+                      color: light,
+                      size: 64,
+                    ),
+                  ),
+          ),
+          if (check != null)
+            text(
+              check.problem == null
+                  ? 'E-ticket terbaca'
+                  : 'Terbaca, tapi belum bisa check-in',
+            )
+          else if (scanning)
+            text('Arahkan QR e-ticket ke kamera')
+          else
+            SizedBox(
+              height: 48,
+              child: PanelButton(
+                'Nyalakan Kamera',
+                onPressed: () => setState(() => _on = true),
               ),
             ),
-          ),
-          Text(
-            check == null
-                ? 'Kamera belum aktif. Ketik kodenya atau pakai pemindai USB.'
-                : check!.problem == null
-                ? 'E-ticket terbaca'
-                : 'Terbaca, tapi belum bisa check-in',
-            textAlign: TextAlign.center,
-            style: AppText.table.copyWith(color: light),
-          ),
         ],
       ),
     );

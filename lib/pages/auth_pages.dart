@@ -29,6 +29,11 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
+  Future<void> _google() async {
+    final done = await context.attempt(context.app.login.signInWithGoogle);
+    if (done && mounted) Navigator.pop(context);
+  }
+
   Future<void> _submit() async {
     final login = context.app.login;
     final done = await context.attempt(
@@ -70,6 +75,7 @@ class _LoginPageState extends State<LoginPage> {
               style: AppButtonStyle.text,
               onPressed: () => context.push(const ForgotPasswordPage()),
             ),
+            AppButton.outline('Masuk dengan Google', onPressed: _google),
             AppButton.outline(
               'Belum punya akun? Daftar',
               onPressed: () => context.replace(const RegisterPage()),

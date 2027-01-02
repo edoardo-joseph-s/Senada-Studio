@@ -61,7 +61,6 @@ class NotificationSettingsPage extends StatelessWidget {
   }
 }
 
-/// shortcut: masuk dengan Google belum ada, perlu dinyalakan di Firebase.
 class SecurityPage extends StatelessWidget {
   const SecurityPage({super.key});
 
@@ -79,6 +78,18 @@ class SecurityPage extends StatelessWidget {
         context.mounted) {
       context.toast('Tautan terkirim, cek email kamu');
     }
+  }
+
+  Future<void> _setGoogle(BuildContext context, bool on) async {
+    final app = context.app;
+    if (!on && !app.login.hasPassword) {
+      context.toast(
+        'Bikin kata sandi dulu lewat Ubah Kata Sandi',
+        icon: 'info',
+      );
+      return;
+    }
+    if (await context.attempt(() => app.login.setGoogle(on))) app.touch({});
   }
 
   @override
@@ -101,8 +112,8 @@ class SecurityPage extends StatelessWidget {
           SwitchRow(
             title: 'Masuk dengan Google',
             text: 'Masuk tanpa ketik kata sandi',
-            value: false,
-            onChanged: (_) => context.comingSoon('Masuk dengan Google'),
+            value: context.app.login.hasGoogle,
+            onChanged: (on) => _setGoogle(context, on),
           ),
         ]),
         SettingsGroup('Kata Sandi', [
