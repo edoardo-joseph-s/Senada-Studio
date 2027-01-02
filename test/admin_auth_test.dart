@@ -40,7 +40,7 @@ void main() {
     expect(find.text('Akun ini nggak punya akses ke panel'), findsOneWidget);
     expect(panel.state.account, isNull);
     await tap(tester, find.text('Pakai Akun Lain'));
-    expect(find.text('Masuk ke panel'), findsOneWidget);
+    expect(find.text('Selamat Datang Pengelola'), findsOneWidget);
   });
 
   testWidgets('lupa kata sandi mengirim tautan', (tester) async {
@@ -53,6 +53,26 @@ void main() {
     expect(find.text('Cek email kamu'), findsOneWidget);
   });
 
+  testWidgets('yang diundang minta tautan kata sandi', (tester) async {
+    final panel = await pumpPanel(tester);
+    await tap(tester, find.text('Punya undangan?'));
+    await tester.enterText(find.byType(TextField), 'ayu@senada.example');
+    await tester.pump();
+    await tap(tester, find.text('Kirim Tautan'));
+    expect(panel.login.sentTo, ['ayu@senada.example']);
+    expect(find.text('Cek email kamu'), findsOneWidget);
+  });
+
+  testWidgets('perangkat diingat kecuali centangnya dilepas', (tester) async {
+    final panel = await pumpPanel(tester, server: FakePanel());
+    await fillSignIn(tester, 'benar');
+    expect(panel.login.remembered, isTrue);
+    await tap(tester, find.text('Pakai Akun Lain'));
+    await tap(tester, find.text('Ingat perangkat ini 30 hari'));
+    await fillSignIn(tester, 'benar');
+    expect(panel.login.remembered, isFalse);
+  });
+
   testWidgets('keluar lewat menu profil', (tester) async {
     final panel = await pumpPanel(tester, role: PanelRole.owner);
     await tap(tester, find.text('AL'));
@@ -60,7 +80,7 @@ void main() {
     await tap(tester, find.text('Ya, Keluar'));
     expect(tester.takeException(), isNull);
     expect(panel.login.email, isNull);
-    expect(find.text('Masuk ke panel'), findsOneWidget);
+    expect(find.text('Selamat Datang Pengelola'), findsOneWidget);
   });
 
   testWidgets('server putus bisa dicoba lagi', (tester) async {

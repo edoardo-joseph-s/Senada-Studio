@@ -18,6 +18,7 @@ class FakeLogin implements Login {
   @override
   String? email;
   bool _verified = true;
+  bool? remembered;
 
   @override
   bool get verified => email != null && _verified;
@@ -35,7 +36,12 @@ class FakeLogin implements Login {
   @override
   Future<void> reload() async => _verified = true;
   @override
-  Future<void> signIn(String email, String password) async {
+  Future<void> signIn(
+    String email,
+    String password, {
+    bool remember = true,
+  }) async {
+    remembered = remember;
     if (password == 'salah') {
       throw const ApiError('Email atau kata sandi salah.');
     }

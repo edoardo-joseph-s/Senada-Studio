@@ -63,6 +63,9 @@ class AppColors extends ThemeExtension<AppColors> {
   static const alwaysLight = Color(0xFFFFFFFF);
   static const overlayPhoto = Color(0xC718181B);
 
+  /// Latar halaman masuk panel, yang cuma punya versi terang.
+  static const authBackground = Color(0xFFF8F9FA);
+
   final Color background;
   final Color surface;
   final Color border;
