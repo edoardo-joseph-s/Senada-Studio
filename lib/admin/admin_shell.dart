@@ -551,7 +551,9 @@ class _ProfileMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final account = context.admin.account!;
+    final account = context.admin.account;
+    // Masih sempat digambar sewaktu menutup setelah keluar.
+    if (account == null) return const SizedBox.shrink();
     final team = account.role.team;
     Widget item(String icon, String label, VoidCallback onTap) => InkWell(
       onTap: onTap,

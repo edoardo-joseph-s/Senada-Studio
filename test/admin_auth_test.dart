@@ -53,6 +53,16 @@ void main() {
     expect(find.text('Cek email kamu'), findsOneWidget);
   });
 
+  testWidgets('keluar lewat menu profil', (tester) async {
+    final panel = await pumpPanel(tester, role: PanelRole.owner);
+    await tap(tester, find.text('AL'));
+    await tap(tester, find.text('Keluar'));
+    await tap(tester, find.text('Ya, Keluar'));
+    expect(tester.takeException(), isNull);
+    expect(panel.login.email, isNull);
+    expect(find.text('Masuk ke panel'), findsOneWidget);
+  });
+
   testWidgets('server putus bisa dicoba lagi', (tester) async {
     final panel = FakePanel(PanelRole.admin)..offline = true;
     await pumpPanel(tester, server: panel);
